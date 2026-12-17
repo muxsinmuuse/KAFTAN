@@ -1,12 +1,12 @@
 package com.kaftan.game
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -272,8 +272,14 @@ private fun QuizScreen(vm: GameViewModel) {
             }
         }
         Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
-            AnimatedVisibility(visible = vm.picked != -1, enter = scaleIn() + fadeIn()) {
-                if (vm.lastPoints > 0) {
+            AnimatedContent(
+                targetState = vm.picked != -1,
+                transitionSpec = { (scaleIn() + fadeIn()) togetherWith fadeOut() },
+                label = "feedback"
+            ) { shown ->
+                if (!shown) {
+                    Spacer(Modifier.height(1.dp))
+                } else if (vm.lastPoints > 0) {
                     Txt("+" + vm.lastPoints, 26, FontWeight.Black, Good)
                 } else if (vm.picked == -2) {
                     Txt(if (so) "Waqtigii wuu dhammaaday" else "Time's up", 20, FontWeight.Bold, Bad)
