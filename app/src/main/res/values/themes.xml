@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.Kaftan.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/kaftan_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Kaftan</item>
+    </style>
+
+    <style name="Theme.Kaftan" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kaftan_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
