@@ -145,7 +145,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("flag", f).apply()
     }
 
-    fun setSound(on: Boolean) {
+    fun changeSound(on: Boolean) {
         sound = on
         Sfx.enabled = on
         prefs.edit().putBoolean("sound", on).apply()

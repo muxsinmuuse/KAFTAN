@@ -106,7 +106,7 @@ fun SettingsScreen(vm: GameViewModel) {
                 Switch(
                     checked = vm.sound,
                     onCheckedChange = {
-                        vm.setSound(it)
+                        vm.changeSound(it)
                         Sfx.tap()
                     },
                     colors = SwitchDefaults.colors(checkedThumbColor = Ink, checkedTrackColor = Gold)
