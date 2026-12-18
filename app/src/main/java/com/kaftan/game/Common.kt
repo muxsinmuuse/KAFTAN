@@ -1,0 +1,321 @@
+package com.kaftan.game
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.random.Random
+
+val Gold = Color(0xFFFFC857)
+val Ink = Color(0xFF0B0720)
+val Glass = Color(0x22FFFFFF)
+val Good = Color(0xFF2ECC71)
+val Bad = Color(0xFFE74C3C)
+val Soft = Color(0xCCFFFFFF)
+
+private class Star(val x: Float, val y: Float, val r: Float, val phase: Float)
+
+/** Background-ka ciyaarta: gradient, nalal waaweyn oo socda iyo xiddigo dhalaalaya. */
+@Composable
+fun GameBackground() {
+    val stars = remember {
+        val rnd = Random(7)
+        List(48) { Star(rnd.nextFloat(), rnd.nextFloat(), 1.2f + rnd.nextFloat() * 2.4f, rnd.nextFloat()) }
+    }
+    val t = rememberInfiniteTransition(label = "bg")
+    val tw by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+        label = "tw"
+    )
+    val drift by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "drift"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF0F0838), Color(0xFF2A1A85), Color(0xFF6A2BB8))))
+        val orbs = listOf(
+            Triple(Offset(w * (0.15f + 0.12f * drift), h * 0.2f), w * 0.55f, Color(0x55FFC857)),
+            Triple(Offset(w * (0.9f - 0.15f * drift), h * 0.45f), w * 0.6f, Color(0x4400C2FF)),
+            Triple(Offset(w * (0.3f + 0.2f * drift), h * 0.85f), w * 0.7f, Color(0x44FF4FA3))
+        )
+        for (o in orbs) {
+            drawCircle(
+                brush = Brush.radialGradient(listOf(o.third, Color.Transparent), center = o.first, radius = o.second),
+                radius = o.second,
+                center = o.first
+            )
+        }
+        for (s in stars) {
+            val a = 0.25f + 0.75f * abs(sin((tw + s.phase) * 2f * PI.toFloat()))
+            drawCircle(Color.White.copy(alpha = a), radius = s.r, center = Offset(s.x * w, s.y * h))
+        }
+    }
+}
+
+@Composable
+fun Txt(
+    text: String,
+    size: Int,
+    weight: FontWeight = FontWeight.Normal,
+    color: Color = Color.White,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text,
+        modifier = modifier,
+        fontSize = size.sp,
+        fontWeight = weight,
+        color = color,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+fun GoldButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = {
+            Sfx.tap()
+            onClick()
+        },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Gold,
+            contentColor = Ink,
+            disabledContainerColor = Color(0x55FFC857),
+            disabledContentColor = Ink
+        )
+    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+fun GhostButton(label: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = {
+            Sfx.tap()
+            onClick()
+        },
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+    ) { Text(label, fontSize = 16.sp) }
+}
+
+@Composable
+fun RoundIconButton(symbol: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Glass)
+            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+            .clickable {
+                Sfx.tap()
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) { Text(symbol, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+fun LangChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Gold else Glass, tween(250), label = "chip")
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable {
+                Sfx.tap()
+                onClick()
+            }
+            .padding(horizontal = 22.dp, vertical = 10.dp)
+    ) {
+        Text(label, color = if (selected) Ink else Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun Pill(text: String) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Glass)
+            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+}
+
+fun Modifier.glass(radius: Int = 20): Modifier =
+    this
+        .clip(RoundedCornerShape(radius.dp))
+        .background(Glass)
+        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(radius.dp))
+
+@Composable
+fun OptionButton(text: String, state: Int, enabled: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        when (state) {
+            1 -> Good
+            2 -> Bad
+            3 -> Color(0x0DFFFFFF)
+            else -> Glass
+        },
+        tween(250),
+        label = "option"
+    )
+    val sc by animateFloatAsState(
+        if (state == 1) 1.04f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "optionScale"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .scale(sc)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled && state == 0) { onClick() }
+            .padding(vertical = 16.dp, horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun Avatar(name: String, size: Int = 56, ring: Color = Gold) {
+    val letter = name.trim().take(1).uppercase().ifEmpty { "?" }
+    Box(
+        Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFF2B1B8A))))
+            .border(3.dp, ring, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(letter, color = Color.White, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+fun PlayerBar(name: String, flag: String, label: String, ring: Color) {
+    Row(
+        Modifier.fillMaxWidth().glass(22).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Avatar(name, 52, ring)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Soft, fontSize = 12.sp)
+        }
+        Text(flag, fontSize = 30.sp)
+    }
+}
+
+/** Calaamad kaalin: 1 = dahab qurux badan, 2-3 = dahab mugdi ah, 4-5 = madow, inta kale = lambar. */
+@Composable
+fun RankBadge(rank: Int) {
+    if (rank > 5) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Text(rank.toString(), color = Soft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    } else {
+        val c1 = when {
+            rank == 1 -> Color(0xFFFFF1A8)
+            rank <= 3 -> Color(0xFFE2B84B)
+            else -> Color(0xFF50505C)
+        }
+        val c2 = when {
+            rank == 1 -> Color(0xFFE5A400)
+            rank <= 3 -> Color(0xFF8A6A12)
+            else -> Color(0xFF000000)
+        }
+        val ring = when {
+            rank == 1 -> Color(0xFFFFF7CC)
+            rank <= 3 -> Color(0xFFFFD66B)
+            else -> Color(0xFF8A8A99)
+        }
+        val ink = if (rank <= 3) Color(0xFF3A2A00) else Color.White
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .background(Brush.linearGradient(listOf(c1, c2)), CircleShape)
+                    .border(2.dp, ring, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(rank.toString(), color = ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+            if (rank == 1) {
+                Text(
+                    "👑",
+                    fontSize = 15.sp,
+                    modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, -14) }
+                )
+            }
+        }
+    }
+}

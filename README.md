@@ -1,47 +1,50 @@
-# Kaftan v1 🎮
+# Kaftan v2.0 🎮
 
-Ciyaar su'aalo iyo jawaabo ah (Soomaali + English), dhibco, animation iyo leaderboard online.
+Ciyaar game ah: intro animation, lobby leh 4 card, ciyaar offline, liis hormuud, online duel, codad iyo animation.
 Tignoolajiyada: Kotlin (Jetpack Compose) + Java + Firebase + GitHub Actions.
 
-## Talaabo 1: Geli code-ka GitHub (telefoonka)
+## Sida loo cusboonaysiiyo (v1 -> v2)
 
-1. Ka samee akoon iyo repository cusub oo magaciisu yahay `kaftan` (github.com).
-2. Repository-ga gudihiisa: **Code → Codespaces → Create codespace on main**.
-3. Codespace-ka (VS Code ee browser-ka): Explorer-ka ku riix **⋯ → Upload...** oo dooro `kaftan-v1.zip`.
-4. Terminal-ka (Menu → Terminal → New Terminal) ku qor:
+1. Soo dejiso `kaftan-v2.zip`.
+2. Codespace-kaaga ku fur: Explorer -> **⋯ -> Upload...** -> dooro `kaftan-v2.zip`.
+3. Terminal:
 
 ```
-unzip -o kaftan-v1.zip && rm kaftan-v1.zip
+unzip -o kaftan-v2.zip && rm kaftan-v2.zip
 git add -A
-git commit -m "Kaftan v1"
+git commit -m "Kaftan v2"
 git push origin main
 ```
 
-## Talaabo 2: Dhis APK-ga
+4. **Actions** ayaa dhisaya APK-ga cusub. Soo dejiso, ku rakib (wuxuu bedelayaa kii hore).
 
-1. Repository-ga → tab-ka **Actions** → **Build APK** → sug ilaa uu cagaar noqdo (3-6 daqiiqo).
-2. Gudaha run-ka hoose ka hel **Artifacts → Kaftan-debug-apk** oo soo dejiso (browser-ka ku dhig "Desktop site" haddii loo baahdo).
-3. Unzip garee, `app-debug.apk` fur, oo ogolow "Install unknown apps".
+## Firebase: waa in la cusboonaysiiyo (online duel-ka u baahan)
 
-Nuqulkan hore wuxuu shaqeynayaa **offline** (Firebase la'aan). Talaabo 3 ayaa online-ka furaysa.
+1. Firebase Console -> **Firestore Database -> Rules**.
+2. Ka fur `firestore.rules` (Codespace), koobi dhammaan nuxurkiisa, ku dheji, riix **Publish**.
+   (Waxaa lagu daray: calan (`flag`) iyo qaybta `rooms` ee online duel-ka.)
+3. (Ikhtiyaari, laakiin la rabo) Qolalka duel-ka hore ayaa is-tirtiri kara:
+   Firestore -> tab-ka **TTL** -> **Create policy** -> Collection group: `rooms`, Timestamp field: `expireAt`.
 
-## Talaabo 3: Firebase (online leaderboard)
+`google-services.json` GitHub Secret-ka hore ayaa ku filan, waxba ha bedelin.
 
-1. console.firebase.google.com → **Add project** → magac: Kaftan.
-2. **Add app → Android**: package name = `com.kaftan.game` → soo dejiso `google-services.json`.
-3. **Build → Authentication → Sign-in method → Anonymous → Enable**.
-4. **Build → Firestore Database → Create database** (production mode, region kuu dhow).
-5. Firestore → tab-ka **Rules** → ku koobi waxa ku jira `firestore.rules` → **Publish**.
-6. GitHub repository → **Settings → Secrets and variables → Actions → New repository secret**:
-   magac `GOOGLE_SERVICES_JSON`, qiimaha = dhammaan nuxurka `google-services.json`.
-7. **Actions → Build APK → Run workflow**, kadibna APK-ga cusub ku rakib.
+## Sida loo tijaabiyo online duel
+
+Waxaad u baahan tahay **laba telefoon** (ama saaxiib) oo labadaba app-ka haysta.
+Labadaba: Settings (⚙️) -> magac geli -> Lobby -> **Online**. Qofka koowaad wuu sugayaa, kan labaadna wuu helayaa.
+
+## Qaabka ciyaarta online
+
+- 10 su'aalood, lambarro 1-10 (sida Ludo). Qofka dhinaciisa ah wuu tuuraa ama doortaa lambar.
+- Su'aasha labadooduba way arkaan; 15 ilbiriqsi. Hadduu khaldo, ka-dheelaha ayaa jawaabaya.
+- Dhibcaha lama tusayo inta ciyaarta socoto. Dhamaadka: **You won / You lose**, kadibna daaqad dhibco leh.
+- Internet go'aa: "Internet-ka hubi..." + badhan **Forfeit**.
 
 ## Ammaan
 
-- `google-services.json` lama keydiyo GitHub (waxaa ku jira `.gitignore`), waxaa laga qaadaa Secret-ka.
-- Ciyaaryaha waa qarsoodi (Anonymous login); xeerarka Firestore waxay xaddidaan qoritaanka.
-- v2: App Check, hubinta dhibcaha server-ka (Cloud Functions), C++ module yar.
+- Qofkasta wuxuu qori karaa dukumiintigiisa keliya; hal ciyaar ugu badnaan 150 dhibcood.
+- Hubinta dhibcaha ee server-ka (Cloud Functions, u baahan Blaze plan) waa v3.
 
 ## Haddii dhismuhu fashilmo
 
-Actions → run-ka cas → riix talaabada cas → koobi khaladka (error) oo ii soo dir.
+Actions -> run-ka cas -> raadi "e:" log-ka ku dhex -> sawir u soo dir.

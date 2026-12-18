@@ -2,16 +2,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Ciyaaryahan kasta wuxuu qori karaa dukumiintigiisa keliya (uid = id-giisa).
+    // Liiska hormuudka: ciyaaryahan kasta wuxuu qori karaa dukumiintigiisa keliya.
     match /players/{uid} {
       allow read: if request.auth != null;
 
       allow create: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'total', 'best'])
+        && request.resource.data.keys().hasOnly(['name', 'flag', 'total', 'best'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 16
+        && request.resource.data.flag is string
+        && request.resource.data.flag.size() <= 8
         && request.resource.data.total is int
         && request.resource.data.total >= 0
         && request.resource.data.total <= 150
@@ -19,13 +21,15 @@ service cloud.firestore {
         && request.resource.data.best >= 0
         && request.resource.data.best <= 150;
 
-      // Hal wareeg ugu badnaan 150 dhibcood ayaa lagu darayaa.
+      // Hal ciyaar ugu badnaan 150 dhibcood ayaa lagu darayaa.
       allow update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'total', 'best'])
+        && request.resource.data.keys().hasOnly(['name', 'flag', 'total', 'best'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 16
+        && request.resource.data.flag is string
+        && request.resource.data.flag.size() <= 8
         && request.resource.data.total is int
         && request.resource.data.total >= resource.data.total
         && request.resource.data.total - resource.data.total <= 150
@@ -34,6 +38,28 @@ service cloud.firestore {
         && request.resource.data.best <= 150;
 
       allow delete: if false;
+    }
+
+    // Online duel: qolka ciyaarta labada qof.
+    match /rooms/{roomId} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.guestUid == '';
+
+      allow update: if request.auth != null && (
+        resource.data.hostUid == request.auth.uid
+        || resource.data.guestUid == request.auth.uid
+        || (resource.data.status == 'waiting'
+            && resource.data.guestUid == ''
+            && request.resource.data.guestUid == request.auth.uid
+            && request.resource.data.hostUid == resource.data.hostUid
+            && request.resource.data.status == 'joined')
+      );
+
+      allow delete: if request.auth != null && resource.data.hostUid == request.auth.uid;
     }
   }
 }
