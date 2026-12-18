@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -317,5 +318,48 @@ fun RankBadge(rank: Int) {
                 )
             }
         }
+    }
+}
+
+/** Coin jaale ah, dhexdeeda "P" (points). */
+@Composable
+fun Coin(size: Int = 24) {
+    Box(
+        Modifier
+            .size(size.dp)
+            .background(
+                Brush.linearGradient(listOf(Color(0xFFFFE680), Color(0xFFFFB800), Color(0xFFE08A00))),
+                CircleShape
+            )
+            .border((size / 12f).coerceAtLeast(1.5f).dp, Color(0xFFB36B00), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size((size * 0.72f).dp).border(1.dp, Color(0x77FFFFFF), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("P", fontSize = (size * 0.46f).sp, fontWeight = FontWeight.Black, color = Color(0xFF7A4A00))
+        }
+    }
+}
+
+@Composable
+fun CoinBox(modifier: Modifier) {
+    Box(modifier) { Coin(30) }
+}
+
+@Composable
+fun PointsPill(value: String) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Glass)
+            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
+            .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Coin(24)
+        Spacer(Modifier.width(8.dp))
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }

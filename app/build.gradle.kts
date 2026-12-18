@@ -3,11 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Firebase waxay shaqeynaysaa kaliya marka google-services.json jiro.
-// Haddii uusan jirin, app-ku wuxuu u shaqeynayaa offline (dhismuhu ma burburo).
+// Firebase wuxuu shaqeynayaa kaliya marka google-services.json jiro.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")
 
 android {
     namespace = "com.kaftan.game"
@@ -15,13 +16,39 @@ android {
 
     defaultConfig {
         applicationId = "com.kaftan.game"
-        minSdk = 26
+        minSdk = 23 // Android 6.0 ilaa kuwa cusub
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
+        versionName = "2.2"
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+        buildConfigField(
+            "String",
+            "REPO",
+            "\"" + (System.getenv("GITHUB_REPOSITORY") ?: "muxsinmuuse/KAFTAN") + "\""
+        )
+    }
+
+    // Furaha joogtada ah: update-ku wuxuu ku rakibmayaa kii hore adigoon unistall-garayn.
+    signingConfigs {
+        if (keystorePath != null) {
+            create("kaftan") {
+                storeFile = file(keystorePath)
+                storeType = "pkcs12"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("kaftan")
+            }
+        }
         release {
             isMinifyEnabled = false
         }
@@ -35,6 +62,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"

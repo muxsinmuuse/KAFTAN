@@ -1,50 +1,37 @@
-# Kaftan v2.0 🎮
+# Kaftan v2.2 🎮
 
-Ciyaar game ah: intro animation, lobby leh 4 card, ciyaar offline, liis hormuud, online duel, codad iyo animation.
-Tignoolajiyada: Kotlin (Jetpack Compose) + Java + Firebase + GitHub Actions.
+## Sida loo geliyo (mar keliya: u diyaari update-ka toos ah)
 
-## Sida loo cusboonaysiiyo (v1 -> v2)
+### A. Ka dhig repository-ga PUBLIC (u baahan update-ka toos ah)
+GitHub -> repository **KAFTAN** -> **Settings** -> hoos u dhaadho **Danger Zone** -> **Change visibility** -> **Public**.
+(Code-ka ayaa dadka arki karaan. `google-services.json` iyo furaha saxeexa waa qarsoodi, GitHub Secrets ayay ku jiraan.)
 
-1. Soo dejiso `kaftan-v2.zip`.
-2. Codespace-kaaga ku fur: Explorer -> **⋯ -> Upload...** -> dooro `kaftan-v2.zip`.
-3. Terminal:
+### B. Ku dar furaha saxeexa (Secret)
+1. Fur faylka `kaftan-key-secret.txt` (taleefankaaga), dooro oo koobi **dhammaan** qoraalka.
+2. GitHub -> **Settings -> Secrets and variables -> Actions -> New repository secret**
+3. Magac: `KEYSTORE_BASE64`  |  Qiime: ku dheji qoraalka  ->  **Add secret**.
+4. Faylkan **keydi** (ha lumin). Haddii uu lumo, update-yadu ma rakibmi doonaan kii hore.
+
+### C. Geli code-ka
+Codespace -> Explorer -> **⋯ -> Upload...** -> `kaftan-v2.2.zip`, kadibna Terminal:
 
 ```
-unzip -o kaftan-v2.zip && rm kaftan-v2.zip
+unzip -o kaftan-v2.2.zip && rm kaftan-v2.2.zip
 git add -A
-git commit -m "Kaftan v2"
+git commit -m "Kaftan v2.2"
 git push origin main
 ```
 
-4. **Actions** ayaa dhisaya APK-ga cusub. Soo dejiso, ku rakib (wuxuu bedelayaa kii hore).
+### D. Rakib
+Actions ayaa dhisaya. Marka uu cagaar noqdo, APK-ga ka soo dejiso **Releases** (bogga repository-ga, dhinaca midig) -> `Kaftan.apk`.
+**Mar keliya**: uninstall garee game-kii hore (furaha saxeexa ayaa isbeddelay), kadibna rakib kan cusub.
+Tan ka dib update kasta wuxuu ku rakibmayaa kii hore adigoon uninstall-garayn.
 
-## Firebase: waa in la cusboonaysiiyo (online duel-ka u baahan)
+### E. Tijaabi update-ka toos ah
+Actions -> **Build APK** -> **Run workflow**. Marka uu dhammaado, fur game-ka (Lobby): daaqadda update ayaa soo baxaysa.
 
-1. Firebase Console -> **Firestore Database -> Rules**.
-2. Ka fur `firestore.rules` (Codespace), koobi dhammaan nuxurkiisa, ku dheji, riix **Publish**.
-   (Waxaa lagu daray: calan (`flag`) iyo qaybta `rooms` ee online duel-ka.)
-3. (Ikhtiyaari, laakiin la rabo) Qolalka duel-ka hore ayaa is-tirtiri kara:
-   Firestore -> tab-ka **TTL** -> **Create policy** -> Collection group: `rooms`, Timestamp field: `expireAt`.
+## Update kasta (aniga ayaa sameynaya)
+Waxaan bedelaa `release-notes.txt` (SO: iyo EN: sadar). Actions wuxuu abuurayaa Release cusub, game-kuna wuu ogaanayaa.
 
-`google-services.json` GitHub Secret-ka hore ayaa ku filan, waxba ha bedelin.
-
-## Sida loo tijaabiyo online duel
-
-Waxaad u baahan tahay **laba telefoon** (ama saaxiib) oo labadaba app-ka haysta.
-Labadaba: Settings (⚙️) -> magac geli -> Lobby -> **Online**. Qofka koowaad wuu sugayaa, kan labaadna wuu helayaa.
-
-## Qaabka ciyaarta online
-
-- 10 su'aalood, lambarro 1-10 (sida Ludo). Qofka dhinaciisa ah wuu tuuraa ama doortaa lambar.
-- Su'aasha labadooduba way arkaan; 15 ilbiriqsi. Hadduu khaldo, ka-dheelaha ayaa jawaabaya.
-- Dhibcaha lama tusayo inta ciyaarta socoto. Dhamaadka: **You won / You lose**, kadibna daaqad dhibco leh.
-- Internet go'aa: "Internet-ka hubi..." + badhan **Forfeit**.
-
-## Ammaan
-
-- Qofkasta wuxuu qori karaa dukumiintigiisa keliya; hal ciyaar ugu badnaan 150 dhibcood.
-- Hubinta dhibcaha ee server-ka (Cloud Functions, u baahan Blaze plan) waa v3.
-
-## Haddii dhismuhu fashilmo
-
-Actions -> run-ka cas -> raadi "e:" log-ka ku dhex -> sawir u soo dir.
+## Android
+minSdk 23 (Android 6) ilaa kuwa cusub; ABI: arm64-v8a, armeabi-v7a, x86, x86_64.

@@ -4,3 +4,6 @@ local.properties
 *.iml
 .idea/
 app/google-services.json
+*.p12
+*.jks
+kaftan-key*

@@ -8,6 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen { INTRO, LOBBY, QUIZ, BOARD, DUEL, SETTINGS }
 
@@ -83,6 +87,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var myEntry by mutableStateOf<Entry?>(null)
         private set
     var myRank by mutableIntStateOf(0)
+        private set
+
+    // ----- update toos ah -----
+    var update by mutableStateOf<UpdateInfo?>(null)
+        private set
+    var updatePage by mutableStateOf(false)
+        private set
+    var updateStage by mutableIntStateOf(0) // 1 soo dajinaya, 2 diyaar, 3 fashil
+        private set
+    var updateBytes by mutableStateOf(0L)
         private set
 
     val showNew: Boolean
@@ -307,8 +321,74 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (pts > 0) showReward(pts, true, oppName)
     }
 
+    // ---------------- update toos ah ----------------
+    private fun startUpdateWatch() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { Updater.cleanOld(getApplication<Application>()) }
+            delay(5000)
+            while (true) {
+                if (update == null) {
+                    val u = withContext(Dispatchers.IO) {
+                        try {
+                            Updater.check(getApplication<Application>())
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                    if (u != null) update = u
+                }
+                delay(10L * 60L * 1000L)
+            }
+        }
+    }
+
+    fun beginUpdate() {
+        updatePage = true
+        startDownload()
+    }
+
+    fun retryUpdate() {
+        startDownload()
+    }
+
+    private fun startDownload() {
+        val u = update ?: return
+        updateStage = 1
+        updateBytes = 0L
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) {
+                Updater.download(getApplication<Application>(), u) { b -> updateBytes = b }
+            }
+            if (f == null) {
+                updateStage = 3
+            } else {
+                updateStage = 2
+                Sfx.win()
+                installNow()
+            }
+        }
+    }
+
+    fun installNow() {
+        val u = update ?: return
+        val f = Updater.apkFile(getApplication<Application>(), u)
+        if (!f.exists()) {
+            startDownload()
+            return
+        }
+        try {
+            Updater.install(getApplication<Application>(), f)
+        } catch (e: Exception) {
+            updateStage = 3
+        }
+    }
+
     override fun onCleared() {
         duel.leave()
         super.onCleared()
+    }
+
+    init {
+        startUpdateWatch()
     }
 }

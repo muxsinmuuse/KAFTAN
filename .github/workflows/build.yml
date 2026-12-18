@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,10 +34,40 @@ jobs:
             echo "No Firebase secret: building offline version"
           fi
 
-      - name: Build debug APK
+      - name: Prepare signing key (if secret exists)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kaftan.p12"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/kaftan.p12" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=kaftan2026" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=kaftan" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=kaftan2026" >> "$GITHUB_ENV"
+            echo "Signing with the fixed Kaftan key"
+          else
+            echo "No KEYSTORE_BASE64 secret: using a temporary debug key (updates will not install over old versions)"
+          fi
+
+      - name: Set version
+        run: echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Build APK
         run: gradle assembleDebug --stacktrace
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Kaftan.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kaftan-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Kaftan-apk
+          path: Kaftan.apk
+
+      - name: Publish release (used by the in-game updater)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_CODE }}
+          name: Kaftan ${{ env.VERSION_CODE }}
+          body_path: release-notes.txt
+          files: Kaftan.apk
+          make_latest: true

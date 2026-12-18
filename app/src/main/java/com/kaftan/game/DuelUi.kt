@@ -78,6 +78,7 @@ private fun SearchingView(vm: GameViewModel) {
         label = "pulse"
     )
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth()) { RoundIconButton("🏠") { vm.leaveDuel() } }
         Column(
             Modifier.weight(1f).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -433,7 +434,7 @@ private fun EndedView(vm: GameViewModel) {
             },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Txt(if (outcome == "win") "🏆" else if (outcome == "lose") "😢" else "🤝", 96)
+            Txt(if (outcome == "win") "🏆" else if (outcome == "lose") "😢" else "⚖️", 96)
             Spacer(Modifier.height(10.dp))
             Txt(
                 if (outcome == "win") "You won" else if (outcome == "lose") "You lose" else "Draw",

@@ -59,8 +59,8 @@ fun QuizScreen(vm: GameViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RoundIconButton("✕") { vm.goLobby() }
-            Pill("⭐ " + vm.score)
+            RoundIconButton("🏠") { vm.goLobby() }
+            PointsPill(vm.score.toString())
             Txt((vm.index + 1).toString() + "/" + vm.round.size, 16, FontWeight.Bold)
             Pill("⏱ " + vm.secondsLeft)
         }

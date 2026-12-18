@@ -3,6 +3,9 @@ package com.kaftan.game
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -507,13 +510,27 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 }
 
                 override fun onLost(network: Network) {
-                    mainHandler.post { netOk = false }
+                    mainHandler.post { netOk = isOnline(cm) }
                 }
             }
-            cm.registerDefaultNetworkCallback(cb)
+            if (Build.VERSION.SDK_INT >= 24) {
+                cm.registerDefaultNetworkCallback(cb)
+            } else {
+                val req = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                cm.registerNetworkCallback(req, cb)
+            }
             netCb = cb
         } catch (e: Exception) {
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isOnline(cm: ConnectivityManager): Boolean = try {
+        cm.activeNetworkInfo?.isConnected == true
+    } catch (e: Exception) {
+        true
     }
 
     private fun stopNetWatch() {

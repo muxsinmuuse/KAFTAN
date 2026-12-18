@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun KaftanApp(vm: GameViewModel = viewModel()) {
     BackHandler(enabled = vm.screen != Screen.LOBBY && vm.screen != Screen.INTRO) { vm.onBack() }
+    BackHandler(enabled = vm.updatePage) { }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (vm.screen != Screen.INTRO) GameBackground()
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -40,5 +41,6 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
             }
         }
         RewardDialog(vm)
+        UpdateOverlay(vm)
     }
 }

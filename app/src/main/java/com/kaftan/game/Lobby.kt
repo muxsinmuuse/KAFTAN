@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,40 +75,37 @@ fun LobbyScreen(vm: GameViewModel) {
                         val p = c.positionInWindow()
                         chipCenter = Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f)
                     }
-                ) { Pill("⭐ " + shown) }
+                ) { PointsPill(shown.toString()) }
                 Spacer(Modifier.weight(1f))
                 RoundIconButton("⚙️") { vm.openSettings() }
             }
-            BouncingK(Modifier.fillMaxWidth().height(200.dp))
-            Column(
-                Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Spacer(Modifier.height(14.dp))
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     LobbyCard(
-                        Modifier.weight(1f).height(170.dp), "🎯",
+                        Modifier.weight(1f).fillMaxHeight(), "🎯",
                         if (so) "Ciyaar" else "Play",
                         if (so) "Offline • liis la'aan" else "Offline • no ranking",
                         Color(0xFF7B5CFF), Color(0xFF3A2BA8), null
                     ) { vm.startQuiz() }
                     LobbyCard(
-                        Modifier.weight(1f).height(170.dp), "🏆",
+                        Modifier.weight(1f).fillMaxHeight(), "🏆",
                         if (so) "Liiska" else "Leaderboard",
                         if (so) "Kaalintaada" else "Your rank",
                         Color(0xFFFFB347), Color(0xFFD9772B), null
                     ) { vm.openBoard() }
                 }
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     LobbyCard(
-                        Modifier.weight(1f).height(170.dp), "⚔️",
+                        Modifier.weight(1f).fillMaxHeight(), "⚔️",
                         "Online",
                         if (so) "Ka dheeli qof dhab ah" else "Duel a real player",
                         Color(0xFFFF5C7A), Color(0xFFB5179E),
                         if (vm.showNew) "NEW" else null
                     ) { vm.openDuel() }
                     LobbyCard(
-                        Modifier.weight(1f).height(170.dp), "👥",
+                        Modifier.weight(1f).fillMaxHeight(), "👥",
                         if (so) "Saaxiibo" else "Friends",
                         if (so) "Dhawaan" else "Coming soon",
                         Color(0xFF2EC4B6), Color(0xFF1B7F8C), null
@@ -120,48 +118,6 @@ fun LobbyScreen(vm: GameViewModel) {
         }
         if (showFriends) {
             FriendsDialog(so) { showFriends = false }
-        }
-    }
-}
-
-@Composable
-private fun BouncingK(modifier: Modifier) {
-    val t = rememberInfiniteTransition(label = "k")
-    val h by t.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(620, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "kh"
-    )
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        Box(
-            Modifier
-                .padding(bottom = 6.dp)
-                .width(170.dp)
-                .height(28.dp)
-                .graphicsLayer {
-                    scaleX = 1f - 0.3f * h
-                    alpha = 0.9f - 0.45f * h
-                }
-                .background(Brush.radialGradient(listOf(Color(0xAA000000), Color.Transparent)), CircleShape)
-        )
-        Box(
-            Modifier
-                .padding(bottom = 22.dp)
-                .offset { IntOffset(0, (-h * 70.dp.toPx()).toInt()) }
-                .graphicsLayer {
-                    scaleY = 0.88f + 0.12f * h
-                    scaleX = 1.12f - 0.12f * h
-                }
-                .size(96.dp)
-                .background(
-                    Brush.linearGradient(listOf(Color(0xFFFFE08A), Gold, Color(0xFFE59B00))),
-                    CircleShape
-                )
-                .border(3.dp, Color(0xAAFFFFFF), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("K", fontSize = 60.sp, fontWeight = FontWeight.Black, color = Ink)
         }
     }
 }
@@ -197,11 +153,11 @@ private fun LobbyCard(
             .padding(12.dp)
     ) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(emoji, fontSize = 46.sp)
+            Text(emoji, fontSize = 58.sp)
             Spacer(Modifier.height(6.dp))
-            Txt(title, 20, FontWeight.Black)
+            Txt(title, 22, FontWeight.Black)
             Spacer(Modifier.height(2.dp))
-            Txt(subtitle, 12, color = Color(0xDDFFFFFF))
+            Txt(subtitle, 13, color = Color(0xDDFFFFFF))
         }
         if (badge != null) {
             Box(
@@ -294,7 +250,7 @@ fun RewardDialog(vm: GameViewModel) {
                 .padding(24.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt("🌟", 56)
+                Coin(76)
                 Spacer(Modifier.height(6.dp))
                 Txt(if (so) "Dhibco ayaad heshay!" else "You earned points!", 20, FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
@@ -338,9 +294,7 @@ private fun StarFlight(count: Int, to: () -> Offset, onDone: () -> Unit) {
             val rad = 40f + (i % 5) * 35f
             val sx = cx + cos(ang) * rad
             val sy = cy + sin(ang) * rad
-            Text(
-                "⭐",
-                fontSize = 28.sp,
+            CoinBox(
                 modifier = Modifier
                     .offset {
                         val p = prog[i].value
