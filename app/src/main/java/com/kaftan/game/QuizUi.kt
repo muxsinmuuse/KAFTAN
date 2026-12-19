@@ -95,7 +95,7 @@ fun QuizScreen(vm: GameViewModel) {
             ) { shown ->
                 if (!shown) {
                     Txt(
-                        if (so) "Dooro jawaab (waad beddeli kartaa)" else "Pick an answer (you can change it)",
+                        if (so) "Dooro jawaab" else "Pick an answer",
                         13,
                         FontWeight.Normal,
                         Soft

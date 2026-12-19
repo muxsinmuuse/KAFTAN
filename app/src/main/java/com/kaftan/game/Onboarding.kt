@@ -44,17 +44,17 @@ import androidx.compose.ui.unit.sp
 // ---------------- Bog soo dhaweyn ----------------
 private fun guide(so: Boolean): List<Pair<String, String>> =
     if (so) listOf(
-        "🎯 Ciyaarta Offline" to "Ku ciyaar 10 su'aalood oo ku saabsan Soomaaliya, aqoonta guud, Ingiriisiga iyo sayniska. Su'aal kasta waxaad haysataa 10 ilbiriqsi; jawaabtaada waad beddeli kartaa ilaa wakhtigu dhamaado. Jawaab sax ah waa 10 dhibcood.",
+        "🎯 Ciyaarta Offline" to "Ku ciyaar 10 su'aalood oo ku saabsan Soomaaliya, aqoonta guud, Ingiriisiga iyo sayniska. Su'aal kasta waxaad haysataa 10 ilbiriqsi; marka aad jawaab doorato isla markiiba waxaa lagu tusayaa sax ama khalad. Jawaab sax ah waa 10 dhibcood.",
         "⚔️ Online" to "Raadi qof dhab ah oo ka dheel. Mid ayaa tuuraya lambar, su'aasha ayaa soo baxda, kan jawaabaya ayaa dhibco helaya. Haddii uu khaldamo, kan kale ayaa fursad labaad helaya. Dhammaadka waxaa jira 3 su'aalood oo dheeraad ah.",
         "🏆 Liiska hormuudka" to "Dhibcaha aad online ku hesho waxay kuu kordhiyaan liiska hormuudka. Kaalintaada ayaa lagu tusaa kaar gaar ah. Hoos u jiid liiska si aad u cusboonaysiiso.",
-        "⏸️ Joojin (Pause)" to "Ciyaarta waad joojin kartaa. Offline wakhtigu wuu istaagaa. Online, codsi ayaa loo diraa ka-dheelaha, ama isla markiiba ayaa la joojiyaa inta u dhexeysa su'aalaha.",
+        "⏸️ Joojin (Pause)" to "Ciyaarta waad joojin kartaa. Offline wakhtigu wuu istaagaa. Online, codsi ayaa loo diraa ka-dheelaha (aqbal ama diid), ama isla markiiba ayaa la joojiyaa inta u dhexeysa su'aalaha. Joojintu 50 ilbiriqsi kadib ayay is-furtaa.",
         "👤 Username" to "Waa inaad samaysaa username gaar ah. Waxaa lagu arkayaa liiska hormuudka iyo ciyaaraha online. Waad bedeli kartaa 14 maalmood kadib.",
         "🔄 Cusboonaysiin" to "Marka nooc cusub la sii daayo, ciyaarta ayaa ku wargelinaysa oo si toos ah u cusboonaysiin kartaa."
     ) else listOf(
-        "🎯 Offline game" to "Play 10 questions about Somalia, general knowledge, English and science. You have 10 seconds for each question and you can change your answer until time runs out. A correct answer is worth 10 points.",
+        "🎯 Offline game" to "Play 10 questions about Somalia, general knowledge, English and science. You have 10 seconds for each question and you see right or wrong as soon as you pick. A correct answer is worth 10 points.",
         "⚔️ Online" to "Find a real person and compete. One player rolls a number, the question appears, and the player who answers earns points. If they get it wrong, the other player gets a second chance. There are 3 bonus questions at the end.",
         "🏆 Leaderboard" to "Points you earn online raise your place on the leaderboard. Your rank is shown on a special card. Pull the list down to refresh it.",
-        "⏸️ Pause" to "You can pause the game. Offline, the timer stops. Online, a request is sent to your opponent, or the game pauses immediately between questions.",
+        "⏸️ Pause" to "You can pause the game. Offline, the timer stops. Online, a request is sent to your opponent (accept or reject), or the game pauses immediately between questions. A pause ends by itself after 50 seconds.",
         "👤 Username" to "You must create a unique username. It is shown on the leaderboard and in online games. You can change it after 14 days.",
         "🔄 Updates" to "When a new version is released the game tells you and can update itself."
     )

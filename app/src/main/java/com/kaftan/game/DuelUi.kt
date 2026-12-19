@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,16 +55,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun DuelScreen(vm: GameViewModel) {
@@ -88,6 +96,11 @@ fun DuelScreen(vm: GameViewModel) {
 private fun SearchingView(vm: GameViewModel) {
     val so = vm.somali
     val d = vm.duel
+    val r = d.room
+    val found = d.searchStep >= 2 && r != null
+    val host = d.myRole == "host"
+    val oppName = if (r == null) "" else if (host) r.guestName else r.hostName
+    val oppFlag = if (r == null) "" else if (host) r.guestFlag else r.hostFlag
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth()) { HomeButton { vm.leaveDuel(true) } }
         Column(
@@ -95,24 +108,18 @@ private fun SearchingView(vm: GameViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            LoadingDots()
-            Spacer(Modifier.height(20.dp))
+            if (found) {
+                ProfileCard(oppName, oppFlag, d.oppTotal, d.oppRank, Bad)
+            } else {
+                LoadingDots()
+            }
+            Spacer(Modifier.height(16.dp))
             AnimatedContent(
                 targetState = d.searchStep,
                 transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) },
                 label = "step"
             ) { st ->
                 Txt(stepText(st, so), 18, FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 0 until 4) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .background(if (i <= d.searchStep) Gold else Glass, CircleShape)
-                    )
-                }
             }
         }
         Txt("VS", 34, FontWeight.Black, Gold)
@@ -164,26 +171,26 @@ private fun LoadingDots() {
 
 /** Kaar afar-gees ah: username, calan, dhibcaha liiska iyo kaalinta (bidix hoose, naqshadeeda). */
 @Composable
-private fun ProfileCard(name: String, flag: String, total: Long, rank: Int, ring: Color) {
+private fun ProfileCard(name: String, flag: String, total: Long, rank: Int, ring: Color, size: Dp = 170.dp) {
     Box(
         Modifier
-            .size(150.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .size(size)
+            .clip(RoundedCornerShape(28.dp))
             .background(Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x1AFFFFFF))))
-            .border(2.dp, ring, RoundedCornerShape(26.dp))
+            .border(2.dp, ring, RoundedCornerShape(28.dp))
     ) {
         Column(
             Modifier.align(Alignment.Center).padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Avatar(name, 56, ring)
+            Avatar(name, 68, ring)
             Spacer(Modifier.height(6.dp))
             Text(
                 flag + " " + name.trim(),
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Text("🏆 " + total, color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("🏆 " + total, color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         if (rank > 0) {
             Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp)) {
@@ -254,7 +261,7 @@ private fun PlayingView(vm: GameViewModel) {
 
 /**
  * Kaarka ka-dheelaha ayaa soo galaya, 1.3s kadib labada kaar way kala wareegaan
- * (kaygu kor ayuu u kacaa midig, kiisu bidix), kadibna 3s ayaa la akhriyaa.
+ * (kaygu kor ayuu u kacaa midig, kiisu bidix) oo way yaraadaan si boosku u deeqo, kadibna 3s ayaa la akhriyaa.
  */
 @Composable
 private fun MatchIntro(d: DuelController, myName: String, myFlag: String, oppName: String, oppFlag: String, so: Boolean) {
@@ -276,9 +283,9 @@ private fun MatchIntro(d: DuelController, myName: String, myFlag: String, oppNam
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val hPx = constraints.maxHeight.toFloat()
-        val csPx = with(density) { 150.dp.toPx() }
+        val csPx = with(density) { 170.dp.toPx() }
         val dy = hPx * 0.27f
-        val dx = csPx * 0.66f
+        val dx = csPx * 0.58f
         Box(
             Modifier
                 .align(Alignment.Center)
@@ -286,6 +293,9 @@ private fun MatchIntro(d: DuelController, myName: String, myFlag: String, oppNam
                     val sw = swap.value
                     translationY = -dy * (1f - sw) - (1f - appear.value) * hPx * 0.2f
                     translationX = -dx * sw
+                    val sc = 1f - 0.24f * sw
+                    scaleX = sc
+                    scaleY = sc
                     alpha = appear.value
                 }
         ) { ProfileCard(oppName, oppFlag, d.oppTotal, d.oppRank, Bad) }
@@ -296,6 +306,9 @@ private fun MatchIntro(d: DuelController, myName: String, myFlag: String, oppNam
                     val sw = swap.value
                     translationY = dy * (1f - sw)
                     translationX = dx * sw
+                    val sc = 1f - 0.24f * sw
+                    scaleX = sc
+                    scaleY = sc
                 }
         ) { ProfileCard(myName, myFlag, d.myTotal, d.myRank, Gold) }
         Txt(
@@ -356,62 +369,63 @@ private fun PickView(vm: GameViewModel, r: Room, myName: String, myFlag: String,
                     }
                 }
             }
-            Spacer(Modifier.height(30.dp))
-            DiceBoard(r.used, if (rolling) r.number else 0, r.step)
+            Spacer(Modifier.height(16.dp))
+            ArrowBoard(r.used, if (rolling) r.number else 0, r.step)
         }
         PlayerBar(myName, myFlag, if (so) "Adiga" else "You", Gold, myTurn)
     }
 }
 
-/** 10 lambar oo laba saf ah; dice-ka ayaa kor ka soo dhacaya, wareegaya, oo mid ku sitaajinaya. */
+/** 10 lambar oo goobo ah; falaar ayaa wareegaysa oo meel aan la qiyaasi karin ku istaagta. */
 @Composable
-private fun DiceBoard(used: List<Int>, target: Int, step: Int) {
-    val drop = remember(step, target) { Animatable(0f) }
+private fun ArrowBoard(used: List<Int>, target: Int, step: Int) {
+    val end = remember(step, target) {
+        if (target in 1..BOARD_SIZE) {
+            val jitter = ((step * 37 + target * 11) % 15) - 7
+            360f * 4f + (target - 1) * 36f + jitter
+        } else {
+            0f
+        }
+    }
+    val spin = remember(step, target) { Animatable(0f) }
     LaunchedEffect(step, target) {
         if (target in 1..BOARD_SIZE) {
             launch {
-                repeat(8) {
+                repeat(13) {
                     Sfx.dice()
-                    delay(250)
+                    delay(170)
                 }
             }
-            drop.animateTo(1f, tween(2100, easing = FastOutSlowInEasing))
+            spin.animateTo(end, tween(2300, easing = CubicBezierEasing(0.08f, 0.55f, 0.12f, 1f)))
         }
     }
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 10.dp
-        val tile = (maxWidth - gap * 4) / 5
-        val tilePx = with(density) { tile.toPx() }
-        val gapPx = with(density) { gap.toPx() }
-        val widthPx = with(density) { maxWidth.toPx() }
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            for (row in 0 until 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    for (col in 0 until 5) {
-                        val n = row * 5 + col + 1
-                        NumberTile(n, n in used, n == target && drop.value > 0.92f, tile)
-                    }
+    val settled = target in 1..BOARD_SIZE && spin.value >= end - 0.5f
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val boardSize = if (maxWidth < 264.dp) maxWidth else 264.dp
+        val tile = 44.dp
+        val radius = (boardSize - tile) / 2
+        Box(Modifier.size(boardSize)) {
+            for (n in 1..BOARD_SIZE) {
+                val ang = ((n - 1) * 36f) * 3.1415927f / 180f
+                val x = boardSize / 2 + radius * sin(ang) - tile / 2
+                val y = boardSize / 2 - radius * cos(ang) - tile / 2
+                Box(Modifier.offset(x, y)) {
+                    NumberTile(n, n in used, settled && n == target, tile)
                 }
             }
-        }
-        if (target in 1..BOARD_SIZE && drop.value > 0f) {
-            val idx = target - 1
-            val tx = (idx % 5) * (tilePx + gapPx) + tilePx / 2f
-            val ty = (idx / 5) * (tilePx + gapPx) + tilePx / 2f
-            val pr = drop.value
-            val sx = widthPx / 2f
-            val sy = -tilePx * 2.4f
-            val x = sx + (tx - sx) * pr
-            val y = sy + (ty - sy) * pr
-            Box(
-                Modifier
-                    .offset { IntOffset((x - tilePx / 2f).toInt(), (y - tilePx / 2f).toInt()) }
-                    .size(tile)
-                    .graphicsLayer { rotationZ = pr * 720f },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("🎲", fontSize = (tile.value * 0.8f).sp)
+            Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = spin.value }) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val len = size.width / 2f - tile.toPx() - 6f
+                val head = Path().apply {
+                    moveTo(cx, cy - len)
+                    lineTo(cx - 16f, cy - len + 34f)
+                    lineTo(cx + 16f, cy - len + 34f)
+                    close()
+                }
+                drawLine(Gold, Offset(cx, cy), Offset(cx, cy - len + 30f), strokeWidth = 9f, cap = StrokeCap.Round)
+                drawPath(head, Gold)
+                drawCircle(Color.White, 16f, Offset(cx, cy))
             }
         }
     }
@@ -558,39 +572,132 @@ private fun QuestionView(vm: GameViewModel, r: Room, myName: String, oppName: St
 
 // ---------------- joojin: codsi + ogolaansho ----------------
 @Composable
+private fun MiniBtn(symbol: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable {
+                Sfx.tap()
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) { Text(symbol, fontSize = 17.sp, color = Color.White) }
+}
+
+/** Daaqad dhuuban oo ka muuqata agtiisa badhanka pause: codsigaaga ama codsiga ka-dheelaha. */
+@Composable
 private fun PauseRequestUi(vm: GameViewModel) {
     val d = vm.duel
     val r = d.room ?: return
     val so = vm.somali
     if (d.paused) return
-    if (r.pauseReq.isNotEmpty() && r.pauseReq != d.myRole) {
-        Box(
+    val me = d.myRole
+    val opp = if (me == "host") "guest" else "host"
+    val req = r.pauseReq
+    if (req != me && req != opp && req != "no:" + me) return
+    Box(Modifier.fillMaxSize().padding(start = 18.dp, top = 70.dp), contentAlignment = Alignment.TopStart) {
+        Row(
             Modifier
-                .fillMaxSize()
-                .background(Color(0xAA000000))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
-            contentAlignment = Alignment.Center
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xEE1B1464))
+                .border(1.dp, Gold, RoundedCornerShape(50))
+                .padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                Modifier.padding(28.dp).glass(26).padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Txt("⏸", 52)
-                Spacer(Modifier.height(8.dp))
-                Txt(
-                    if (so) "Ka-dheelahaagu wuxuu rabaa inuu ciyaarta joojiyo. Ma aqbashaa?"
-                    else "Your opponent wants to pause the game. Accept?",
-                    18, FontWeight.Bold
+            if (req == me) {
+                Text(
+                    if (so) "Ka-dheelaha waa la sugayaa" else "Waiting your opponent",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(18.dp))
-                GoldButton(if (so) "Aqbal" else "Accept") { d.acceptPause() }
-                Spacer(Modifier.height(10.dp))
-                GhostButton(if (so) "Diid" else "Decline") { d.declinePause() }
+                Spacer(Modifier.width(6.dp))
+                MiniBtn("✕") { d.cancelPauseRequest() }
+            } else if (req == opp) {
+                Text(
+                    if (so) "Ka-dheelaha: joojin?" else "Opponent: pause?",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.width(6.dp))
+                MiniBtn("✅") { d.acceptPause() }
+                MiniBtn("❌") { d.declinePause() }
+            } else {
+                Text(
+                    if (so) "❌ Codsigaaga waa la diiday" else "❌ Request rejected",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.width(10.dp))
             }
         }
-    } else if (r.pauseReq == d.myRole) {
-        Box(Modifier.fillMaxSize().padding(bottom = 30.dp), contentAlignment = Alignment.BottomCenter) {
-            Pill(if (so) "⏸ Codsi waa la diray... waa la sugayaa" else "⏸ Request sent... waiting")
+    }
+}
+
+/** Bogga joojinta online: Resume wuxuu sugaa ka-dheelaha ilaa 20s; 50s kadib ciyaartu is-furmaysaa. */
+@Composable
+fun OnlinePauseOverlay(vm: GameViewModel) {
+    val d = vm.duel
+    val r = d.room ?: return
+    val so = vm.somali
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.65f)) }
+    val iAsked = r.resumeReq == d.myRole
+    val oppReady = r.resumeReq.isNotEmpty() && !iAsked
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xDD000000))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier
+                .padding(26.dp)
+                .graphicsLayer {
+                    scaleX = 0.7f + 0.3f * appear.value
+                    scaleY = 0.7f + 0.3f * appear.value
+                    alpha = appear.value
+                }
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF3A2BA0), Color(0xFF170E52))))
+                .border(2.dp, Gold, RoundedCornerShape(28.dp))
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Txt("⏸", 52)
+            Spacer(Modifier.height(6.dp))
+            if (iAsked) {
+                Txt(if (so) "Ka-dheelaha waa la sugayaa" else "Waiting your opponent", 20, FontWeight.Black, Gold)
+                Spacer(Modifier.height(8.dp))
+                Txt(d.resumeLeft.toString(), 56, FontWeight.Black, Color.White)
+                Txt(
+                    if (so) "ilbiriqsi kadib ciyaartu way sii socotaa" else "seconds, then the game continues",
+                    13, FontWeight.Normal, Soft
+                )
+                Spacer(Modifier.height(18.dp))
+                GhostButton(if (so) "Dib u noqo (pause)" else "Back to pause") { d.cancelResume() }
+            } else {
+                Txt(if (so) "Ciyaarta waa la joojiyay" else "Game paused", 22, FontWeight.Black, Gold)
+                Spacer(Modifier.height(6.dp))
+                Txt(
+                    (if (so) "Is-furmaysaa: " else "Auto-resume in: ") + d.pauseLeft + "s",
+                    14, FontWeight.Normal, Soft
+                )
+                if (oppReady) {
+                    Spacer(Modifier.height(6.dp))
+                    Txt(if (so) "Ka-dheelaha wuu diyaar yahay" else "Your opponent is ready", 15, FontWeight.Bold, Good)
+                }
+                Spacer(Modifier.height(14.dp))
+                GoldButton(if (so) "Sii wad (Resume)" else "Resume") { d.requestResume() }
+                Spacer(Modifier.height(10.dp))
+                GhostButton(if (vm.sound) "🔊 Cod: On" else "🔇 Cod: Off") { vm.changeSound(!vm.sound) }
+                Spacer(Modifier.height(10.dp))
+                GhostButton(if (so) "Ka bax (Exit)" else "Exit") { d.forfeit() }
+                Spacer(Modifier.height(12.dp))
+                Txt(
+                    if (so) "Haddii aad baxdo waad dhaafaysaa (forfeit) oo dhibco ma helaysid."
+                    else "If you exit you forfeit and get no points.",
+                    13, FontWeight.Normal, Soft
+                )
+            }
         }
     }
 }
@@ -619,9 +726,12 @@ private fun NetOverlay(vm: GameViewModel) {
                 22, FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
+            Txt(vm.duel.lagLeft.toString(), 52, FontWeight.Black, Gold)
+            Spacer(Modifier.height(6.dp))
             Txt(
-                if (so) "Ciyaarta way istaagtay labadiinaba. Haddii aan la soo noqon, isdhiib."
-                else "The game is paused for both. If the connection does not come back, forfeit.",
+                if (so) "Ciyaarta way istaagtay. Haddii aan la soo noqon, ciyaartu way dhamaanaysaa: kan internet-kiisu daciifka yahay wuu lumiyaa (Forfeit)."
+                else "The game is paused. If the connection does not come back the game ends: the player with the weak internet loses (Forfeit).",
                 14, color = Soft
             )
             Spacer(Modifier.height(24.dp))
@@ -658,6 +768,11 @@ private fun EndedView(vm: GameViewModel) {
             if (outcome == "win") Gold else if (outcome == "lose") Bad else Color.White,
             Modifier.fillMaxWidth()
         )
+        val fb = r?.forfeitBy ?: ""
+        if (d.forfeited || fb.isNotEmpty()) {
+            val who = if (d.forfeited || fb == me) myName else oppName
+            Txt("🏳️ Forfeit: " + who.trim(), 14, FontWeight.Bold, Soft, Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             MiniProfile(myName, myFlag, if (so) "Adiga" else "You", Gold)

@@ -29,6 +29,9 @@ import kotlin.random.Random
 const val PICK_SECONDS = 15
 const val BOARD_SIZE = 10
 const val EXTRA_COUNT = 3
+const val PAUSE_MAX_SECONDS = 50
+const val RESUME_WAIT_SECONDS = 20
+const val LAG_LIMIT_SECONDS = 20
 
 enum class DuelStage { IDLE, SEARCHING, PLAYING, ENDED, NOTFOUND }
 
@@ -58,7 +61,9 @@ data class Room(
     val pauseReq: String,
     val hbHost: Long,
     val hbGuest: Long,
-    val passes: Int
+    val passes: Int,
+    val resumeReq: String,
+    val forfeitBy: String
 )
 
 /** Isku-xirka laba ciyaartood: shaqooyinka lagu dhex-dhigay awoodda labada telefoon. */
@@ -78,7 +83,8 @@ private fun parseRoom(d: DocumentSnapshot): Room? {
         n("hostPts"), n("guestPts"), s("result"), s("winner"),
         (d.getLong("pick1") ?: -1L).toInt(), (d.getLong("pick2") ?: -1L).toInt(),
         d.getBoolean("paused") ?: false, s("pauseReq"),
-        d.getLong("hbHost") ?: 0L, d.getLong("hbGuest") ?: 0L, n("passes")
+        d.getLong("hbHost") ?: 0L, d.getLong("hbGuest") ?: 0L, n("passes"),
+        s("resumeReq"), s("forfeitBy")
     )
 }
 
@@ -121,6 +127,21 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
     /** lambar -> natiijo ("r:host", "s:guest", "n", "w"). */
     var history by mutableStateOf<Map<Int, String>>(emptyMap())
         private set
+    /** Ilbiriqsiyada ka hadhay ilaa ciyaarta lagu dhammeeyo internet daciif ah (20s). */
+    var lagLeft by mutableIntStateOf(LAG_LIMIT_SECONDS)
+        private set
+    /** Codsi joojin oo la diiday: mar dambe ma diri karo. */
+    var pauseDenied by mutableStateOf(false)
+        private set
+    var resumeLeft by mutableIntStateOf(RESUME_WAIT_SECONDS)
+        private set
+    var pauseLeft by mutableIntStateOf(PAUSE_MAX_SECONDS)
+        private set
+    private var pauseJob: Job? = null
+    private var resumeJob: Job? = null
+    private var denyJob: Job? = null
+    private var lastPausedSeen = false
+    private var resumeCounting = false
     private var matched = false
     private var oppHbSeen = false
     private var hbOn = false
@@ -325,7 +346,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 "step" to 0, "hostPts" to 0, "guestPts" to 0,
                 "result" to "", "winner" to "", "forfeitBy" to "",
                 "pick1" to -1, "pick2" to -1, "paused" to false, "pauseReq" to "",
-                "hbHost" to 0L, "hbGuest" to 0L, "passes" to 0,
+                "hbHost" to 0L, "hbGuest" to 0L, "passes" to 0, "resumeReq" to "",
                 "expireAt" to Timestamp(Date(System.currentTimeMillis() + 3L * 24L * 3600L * 1000L))
             )
             ref.set(data).await()
@@ -473,6 +494,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         }
         room = r
         paused = r.paused
+        handlePauseState(r)
         val oppHb = if (myRole == "host") r.hbGuest else r.hbHost
         if (oppHb != 0L) oppHbSeen = true
         if (oppHb != lastOppHbVal) {
@@ -493,6 +515,9 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         }
         if (r.status == "finished" && stage == DuelStage.PLAYING) {
             stage = DuelStage.ENDED
+            pauseJob?.cancel()
+            resumeJob?.cancel()
+            denyJob?.cancel()
             timerJob?.cancel()
             watchJob?.cancel()
             hbJob?.cancel()
@@ -539,16 +564,37 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         }
         watchJob?.cancel()
         watchJob = scope.launch {
+            var bad = 0
             while (true) {
                 delay(1000)
-                if (stage != DuelStage.PLAYING) continue
+                if (stage != DuelStage.PLAYING) {
+                    bad = 0
+                    lagLeft = LAG_LIMIT_SECONDS
+                    continue
+                }
                 if (intro != 0) {
                     lastOppHb = System.currentTimeMillis()
+                    bad = 0
                     continue
                 }
                 val now = System.currentTimeMillis()
-                oppLag = now - lastOppHb > 9000L
+                oppLag = now - lastOppHb > 8000L
                 stalled = now - lastChange > 40000L
+                if (paused || (netOk && !oppLag)) {
+                    bad = 0
+                    lagLeft = LAG_LIMIT_SECONDS
+                } else {
+                    bad += 1
+                    lagLeft = (LAG_LIMIT_SECONDS - bad).coerceAtLeast(0)
+                    if (bad >= LAG_LIMIT_SECONDS) {
+                        bad = 0
+                        if (!netOk) {
+                            forfeit()
+                        } else {
+                            finishByForfeit(if (myRole == "host") "guest" else "host")
+                        }
+                    }
+                }
             }
         }
     }
@@ -749,28 +795,120 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
     }
 
     // ---------------- joojin (pause) ----------------
-    /** Dhexda su'aalaha (pick/reveal) isla markiiba; haddii kale codsi ayaa loo diraa ka-dheelaha. */
+    /** Pick/reveal: isla markiiba la joojiyaa; haddii kale codsi ayaa loo diraa ka-dheelaha. */
     fun pauseTap() {
         val r = room ?: return
         if (stage != DuelStage.PLAYING || intro != 0 || r.paused) return
-        if (r.pauseReq == myRole) return
+        if (pauseDenied || r.pauseReq.isNotEmpty()) return
         if (r.phase == "reveal" || r.phase == "pick") {
-            update(mapOf<String, Any>("paused" to true, "pauseReq" to ""))
+            update(mapOf<String, Any>("paused" to true, "pauseReq" to "", "resumeReq" to ""))
         } else {
             update(mapOf<String, Any>("pauseReq" to myRole))
         }
     }
 
+    fun cancelPauseRequest() {
+        val r = room ?: return
+        if (r.pauseReq == myRole) update(mapOf<String, Any>("pauseReq" to ""))
+    }
+
     fun acceptPause() {
-        update(mapOf<String, Any>("paused" to true, "pauseReq" to ""))
+        update(mapOf<String, Any>("paused" to true, "pauseReq" to "", "resumeReq" to ""))
     }
 
     fun declinePause() {
-        update(mapOf<String, Any>("pauseReq" to ""))
+        val opp = if (myRole == "host") "guest" else "host"
+        update(mapOf<String, Any>("pauseReq" to ("no:" + opp)))
+    }
+
+    /** Resume: haddii ka-dheelaha diyaar yahay isla markiiba; haddii kale 20s ayaa la sugaa. */
+    fun requestResume() {
+        val r = room ?: return
+        if (!r.paused) return
+        if (r.resumeReq.isNotEmpty() && r.resumeReq != myRole) {
+            resume()
+            return
+        }
+        update(mapOf<String, Any>("resumeReq" to myRole))
+    }
+
+    fun cancelResume() {
+        update(mapOf<String, Any>("resumeReq" to ""))
     }
 
     fun resume() {
-        update(mapOf<String, Any>("paused" to false, "pauseReq" to ""))
+        update(mapOf<String, Any>("paused" to false, "pauseReq" to "", "resumeReq" to ""))
+    }
+
+    /** Xaaladda joojinta: 50s toos u furmid, 20s sugitaanka resume, diidmada codsiga. */
+    private fun handlePauseState(r: Room) {
+        if (stage != DuelStage.PLAYING) return
+        if (r.paused && !lastPausedSeen) {
+            lastPausedSeen = true
+            pauseLeft = PAUSE_MAX_SECONDS
+            pauseJob?.cancel()
+            pauseJob = scope.launch {
+                while (pauseLeft > 0) {
+                    delay(1000)
+                    pauseLeft -= 1
+                }
+                resume()
+            }
+        } else if (!r.paused && lastPausedSeen) {
+            lastPausedSeen = false
+            pauseJob?.cancel()
+        }
+        val iAsked = r.paused && r.resumeReq == myRole
+        if (iAsked && !resumeCounting) {
+            resumeCounting = true
+            resumeLeft = RESUME_WAIT_SECONDS
+            resumeJob?.cancel()
+            resumeJob = scope.launch {
+                while (resumeLeft > 0) {
+                    delay(1000)
+                    resumeLeft -= 1
+                }
+                resume()
+            }
+        } else if (!iAsked && resumeCounting) {
+            resumeCounting = false
+            resumeJob?.cancel()
+        }
+        if (r.pauseReq == "no:" + myRole && !pauseDenied) {
+            pauseDenied = true
+            denyJob?.cancel()
+            denyJob = scope.launch {
+                delay(2500)
+                update(mapOf<String, Any>("pauseReq" to ""))
+            }
+        }
+    }
+
+    /** Ciyaarta lagu dhammeeyo: loser wuu lumiyay (forfeit). Ciyaaryahan hal mar keliya ayaa guuleysta. */
+    private fun finishByForfeit(loser: String) {
+        val id = roomId ?: return
+        val winner = if (loser == "host") "guest" else "host"
+        scope.launch {
+            try {
+                val ref = db.collection("rooms").document(id)
+                db.runTransaction(Transaction.Function<Boolean> { tx ->
+                    val s = tx.get(ref)
+                    if (s.getString("status") == "playing") {
+                        tx.update(
+                            ref,
+                            mapOf<String, Any>(
+                                "status" to "finished", "phase" to "done", "winner" to winner,
+                                "forfeitBy" to loser, "step" to ((s.getLong("step") ?: 0L) + 1L)
+                            )
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                }).await()
+            } catch (e: Exception) {
+            }
+        }
     }
 
     fun forfeit() {
@@ -785,6 +923,9 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             )
         }
         forfeited = true
+        pauseJob?.cancel()
+        resumeJob?.cancel()
+        denyJob?.cancel()
         hbOn = false
         matchJob?.cancel()
         timerJob?.cancel()
@@ -835,6 +976,13 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         oppLag = false
         hbSeq = 0L
         netOk = true
+        pauseJob?.cancel()
+        resumeJob?.cancel()
+        denyJob?.cancel()
+        pauseDenied = false
+        lastPausedSeen = false
+        resumeCounting = false
+        lagLeft = LAG_LIMIT_SECONDS
         confirmed = false
         lastStep = -1
         lastPhase = ""

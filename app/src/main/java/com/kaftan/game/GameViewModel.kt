@@ -433,11 +433,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Jawaabta waa la beddeli karaa ilaa wakhtigu dhamaado. */
+    /** Jawaabta waa la xidhaa isla markiiba (sida online) oo sax/khalad ayaa la tusaa. */
     fun choose(i: Int) {
         if (revealed || paused || screen != Screen.QUIZ) return
         picked = i
         Sfx.tap()
+        reveal()
     }
 
     private fun reveal() {

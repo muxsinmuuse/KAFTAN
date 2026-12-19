@@ -123,24 +123,20 @@ fun SettingsScreen(vm: GameViewModel) {
             }
 
             Spacer(Modifier.height(22.dp))
-            Label(if (so) "Cusboonaysiin (v2.6)" else "What's new (v2.6)")
+            Label(if (so) "Cusboonaysiin (v3.0)" else "What's new (v3.0)")
             Column(Modifier.fillMaxWidth().glass(16).padding(14.dp)) {
                 val items = if (so) listOf(
-                    "• Username gaar ah (14 maalmood kadib ayaa la bedeli karaa)",
-                    "• Bog soo dhaweyn iyo shuruudo",
-                    "• Liiska: jiid si aad u cusboonaysiiso, kaalintaada oo dhejisan",
-                    "• Raadinta qof: marxalado cad iyo kaararka labada qof",
-                    "• Tuurashada cusub iyo bogga natiijada",
-                    "• Calamada dalalka oo dhan",
-                    "• Su'aalaha la ciyaaray ma soo noqnoqdaan"
+                    "• Raadinta: kaararka waaweyn, kaarka ka-dheelaha ayaa soo muuqda marka la helo",
+                    "• Tuurashada falaar wareegaysa",
+                    "• Internet daciif: 20 ilbiriqsi, kadib ciyaarta way dhamaanaysaa (Forfeit)",
+                    "• Joojin: codsi ✅ / ❌, 50 ilbiriqsi kadib is-furmaysaa",
+                    "• Offline: jawaabta isla markiiba ayaa lagu tusaa"
                 ) else listOf(
-                    "• Unique username (changeable after 14 days)",
-                    "• Welcome and terms pages",
-                    "• Leaderboard: pull to refresh, pinned rank card",
-                    "• Finding a person: clear steps and both player cards",
-                    "• New roll design and a results page",
-                    "• Flags of every country",
-                    "• Questions you played do not repeat"
+                    "• Finding a person: bigger cards, opponent card shown when found",
+                    "• Spinning arrow roll",
+                    "• Weak internet: 20 seconds, then the game ends (Forfeit)",
+                    "• Pause: request ✅ / ❌, auto-resume after 50 seconds",
+                    "• Offline: answers are shown instantly"
                 )
                 for (t in items) {
                     Text(t, color = Soft, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))

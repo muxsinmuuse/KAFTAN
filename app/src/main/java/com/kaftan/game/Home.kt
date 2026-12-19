@@ -47,8 +47,8 @@ fun OfflineHomeScreen(vm: GameViewModel) {
                     )
                     Spacer(Modifier.height(8.dp))
                     Txt(
-                        if (so) "Jawaabtaada waad beddeli kartaa ilaa wakhtigu dhamaado; kadib waxaa lagu tusayaa sax iyo khalad."
-                        else "You can change your answer until time runs out; then you see right or wrong.",
+                        if (so) "Marka aad jawaab doorato, isla markiiba waxaa lagu tusayaa sax ama khalad (sida online)."
+                        else "As soon as you pick an answer, you see right or wrong (like online).",
                         15,
                         FontWeight.Normal,
                         Soft

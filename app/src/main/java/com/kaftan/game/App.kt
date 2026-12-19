@@ -67,7 +67,7 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
             PauseOverlay(vm, false, { vm.resumeQuiz() }, { vm.exitQuiz() })
         }
         if (vm.screen == Screen.DUEL && vm.duel.stage == DuelStage.PLAYING && vm.duel.intro == 0 && vm.duel.paused) {
-            PauseOverlay(vm, true, { vm.duel.resume() }, { vm.duel.forfeit() })
+            OnlinePauseOverlay(vm)
         }
         if (vm.screen == Screen.DUEL && vm.duel.stage == DuelStage.PLAYING && vm.duel.intro == 2) {
             Box(Modifier.fillMaxSize().background(Color.Black))
