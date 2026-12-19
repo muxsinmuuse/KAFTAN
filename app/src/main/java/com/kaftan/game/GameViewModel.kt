@@ -4,30 +4,38 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { INTRO, LOBBY, OFFLINE_HOME, ONLINE_HOME, QUIZ, BOARD, DUEL, SETTINGS }
+enum class Screen {
+    INTRO, WELCOME, TERMS, USERNAME, LOBBY, OFFLINE_HOME, ONLINE_HOME, QUIZ, RESULTS, BOARD, DUEL, SETTINGS
+}
 
 data class Reward(val points: Int, val online: Boolean, val info: String)
 
-val FLAGS = listOf(
-    "🇸🇴", "🇰🇪", "🇪🇹", "🇩🇯", "🇺🇬",
-    "🇹🇿", "🇾🇪", "🇸🇦", "🇦🇪", "🇶🇦",
-    "🇪🇬", "🇹🇷", "🇬🇧", "🇺🇸", "🇨🇦",
-    "🇸🇪", "🇳🇴", "🇳🇱", "🇩🇪", "🇦🇺"
-)
+data class QLog(val text: String, val correct: Boolean, val points: Int, val timeout: Boolean)
+
+fun validUserChar(c: Char): Boolean =
+    c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '.'
+
+private const val DAY_MS = 86_400_000L
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("kaftan", Context.MODE_PRIVATE)
     val duel = DuelController(viewModelScope, app)
     private val firstSeen: Long
+
+    private val legacy: Boolean = !prefs.contains("v25_init") &&
+        (prefs.contains("v2_first") || prefs.contains("total2") || prefs.contains("name"))
 
     init {
         Sfx.enabled = prefs.getBoolean("sound", true)
@@ -37,6 +45,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putLong("v2_first", f).apply()
         }
         firstSeen = f
+        if (legacy) prefs.edit().putBoolean("onboarded", true).apply()
+        prefs.edit().putBoolean("v25_init", true).apply()
         QuestionBank.load(app)
     }
 
@@ -44,7 +54,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var somali by mutableStateOf(prefs.getBoolean("somali", true))
         private set
-    var name by mutableStateOf(prefs.getString("name", "") ?: "")
+    var onboarded by mutableStateOf(prefs.getBoolean("onboarded", false) || legacy)
+        private set
+    /** Username-ka (magaca gaarka ah ee liiska hormuudka). */
+    var name by mutableStateOf(prefs.getString("username", "") ?: "")
+        private set
+    var usernameAt by mutableLongStateOf(prefs.getLong("username_at", 0L))
         private set
     var flag by mutableStateOf(prefs.getString("flag", "🇸🇴") ?: "🇸🇴")
         private set
@@ -58,9 +73,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ----- reward + stars -----
     var reward by mutableStateOf<Reward?>(null)
         private set
-    var pendingFly by mutableIntStateOf(0)
+    var flyCount by mutableIntStateOf(0)
         private set
-    private var pendingOnline = false
+    var flyId by mutableIntStateOf(0)
+        private set
+    var shownTotal by mutableIntStateOf(prefs.getInt("total2", 0))
+        private set
+    var chipCenter: Offset = Offset.Zero
+        private set
+    private var countJob: Job? = null
 
     // ----- offline quiz -----
     var round by mutableStateOf<List<Question>>(emptyList())
@@ -84,6 +105,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var lastPoints by mutableIntStateOf(0)
         private set
+    var quizLog by mutableStateOf<List<QLog>>(emptyList())
+        private set
+    private var roundIds: List<Int> = emptyList()
+
+    // ----- username -----
+    var draft by mutableStateOf("")
+        private set
+    /** 0 = faaruq, 1 = la hubinayaa, 2 = diyaar, 3 = la qaatay, 4 = khalad internet. */
+    var unStatus by mutableIntStateOf(0)
+        private set
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    var suggesting by mutableStateOf(false)
+        private set
+    var unBusy by mutableStateOf(false)
+        private set
+    var unError by mutableStateOf(false)
+        private set
+    var bannerVisible by mutableStateOf(false)
+        private set
+    private var bannerUntil = prefs.getLong("banner_until", 0L)
+    private var checkJob: Job? = null
+    private var usernameReturn = Screen.LOBBY
 
     // ----- leaderboard -----
     var board by mutableStateOf<List<Entry>?>(null)
@@ -109,7 +153,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         get() = System.currentTimeMillis() - firstSeen < 5L * 3600L * 1000L
 
     val nameOk: Boolean
-        get() = name.trim().length >= 2
+        get() = name.trim().length >= 3
+
+    /** Maalmaha ka hadhay ilaa username la bedeli karo (0 = hadda). */
+    val daysLeft: Int
+        get() {
+            if (!nameOk) return 0
+            val left = usernameAt + 14L * DAY_MS - System.currentTimeMillis()
+            return if (left <= 0L) 0 else ((left + DAY_MS - 1L) / DAY_MS).toInt()
+        }
 
     val currentQuestion: Question?
         get() = round.getOrNull(index)
@@ -122,7 +174,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- guud ----------------
     fun introDone() {
-        if (screen == Screen.INTRO) screen = Screen.LOBBY
+        if (screen == Screen.INTRO) screen = if (onboarded) Screen.LOBBY else Screen.WELCOME
+    }
+
+    fun goTerms() {
+        screen = Screen.TERMS
+    }
+
+    fun goUsernameFromTerms() {
+        openUsername(Screen.TERMS, false)
     }
 
     fun goLobby() {
@@ -145,6 +205,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun onBack() {
         when (screen) {
             Screen.OFFLINE_HOME, Screen.ONLINE_HOME, Screen.BOARD -> screen = Screen.LOBBY
+            Screen.TERMS -> screen = Screen.WELCOME
+            Screen.USERNAME -> {
+                if (!onboarded) {
+                    screen = Screen.TERMS
+                } else {
+                    needName = false
+                    screen = usernameReturn
+                }
+            }
+            Screen.RESULTS -> leaveResults()
             Screen.QUIZ -> if (paused) resumeQuiz() else pauseQuiz()
             Screen.SETTINGS -> {
                 needName = false
@@ -166,9 +236,100 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("somali", so).apply()
     }
 
-    fun updateName(value: String) {
-        name = value.take(16)
-        prefs.edit().putString("name", name.trim()).apply()
+    // ---------------- username ----------------
+    fun openUsername(from: Screen, need: Boolean = false) {
+        usernameReturn = from
+        needName = need
+        unError = false
+        unBusy = false
+        unStatus = 0
+        suggestions = emptyList()
+        draft = ""
+        if (!nameOk && onboarded) {
+            val old = (prefs.getString("name", "") ?: "").filter { validUserChar(it) }.take(16)
+            if (old.length >= 3) onDraft(old)
+        }
+        screen = Screen.USERNAME
+    }
+
+    fun onDraft(text: String) {
+        val clean = text.filter { validUserChar(it) }.take(16)
+        draft = clean
+        checkJob?.cancel()
+        suggestions = emptyList()
+        unError = false
+        if (clean.length < 3) {
+            unStatus = 0
+            return
+        }
+        unStatus = 1
+        checkJob = viewModelScope.launch {
+            delay(650)
+            val free = Online.usernameFree(clean)
+            if (draft != clean) return@launch
+            if (free == null) {
+                unStatus = 4
+            } else if (free) {
+                unStatus = 2
+            } else {
+                unStatus = 3
+                loadSuggestions(clean)
+            }
+        }
+    }
+
+    fun retrySuggestions() {
+        if (draft.length >= 3) loadSuggestions(draft)
+    }
+
+    private fun loadSuggestions(base: String) {
+        suggesting = true
+        viewModelScope.launch {
+            val l = Online.suggestNames(base, 3, suggestions.toSet())
+            if (draft == base) suggestions = l ?: emptyList()
+            suggesting = false
+        }
+    }
+
+    fun createUsername() {
+        if (unStatus != 2 || unBusy) return
+        val n = draft
+        unBusy = true
+        unError = false
+        viewModelScope.launch {
+            val res = Online.claimUsername(n, name, flag)
+            unBusy = false
+            if (res == 0) {
+                val wasOnboarding = !onboarded
+                name = n
+                usernameAt = System.currentTimeMillis()
+                onboarded = true
+                bannerVisible = false
+                prefs.edit()
+                    .putString("username", n)
+                    .putLong("username_at", usernameAt)
+                    .putBoolean("onboarded", true)
+                    .apply()
+                needName = false
+                Sfx.win()
+                screen = if (wasOnboarding) Screen.LOBBY else usernameReturn
+            } else if (res == 1) {
+                unStatus = 3
+                loadSuggestions(n)
+            } else {
+                unError = true
+            }
+        }
+    }
+
+    private fun refreshBanner() {
+        bannerVisible = onboarded && !nameOk && System.currentTimeMillis() >= bannerUntil
+    }
+
+    fun dismissBanner() {
+        bannerUntil = System.currentTimeMillis() + 15L * 60L * 1000L
+        prefs.edit().putLong("banner_until", bannerUntil).apply()
+        bannerVisible = false
     }
 
     fun updateFlag(f: String) {
@@ -187,32 +348,50 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         reward = Reward(points, online, info)
     }
 
+    fun setChipCenter(o: Offset) {
+        chipCenter = o
+    }
+
+    /** Dhibcaha isla markiiba ayaa la kaydiyaa; xiddigaha iyo tirada kore way isku mar dhamaadaan. */
     fun claimReward() {
         val r = reward ?: return
         reward = null
-        pendingFly = r.points
-        pendingOnline = r.online
         screen = Screen.LOBBY
+        val from = shownTotal
+        localTotal += r.points
+        val target = localTotal
+        prefs.edit().putInt("total2", localTotal).apply()
+        if (r.online && Online.available && nameOk) {
+            Online.submitOnlinePoints(name.trim(), flag, r.points) { }
+        }
+        val n = r.points.coerceIn(8, 20)
+        flyId += 1
+        flyCount = r.points
+        countJob?.cancel()
+        countJob = viewModelScope.launch {
+            delay(800)
+            val steps = (((n - 1) * 80L) / 40L).toInt().coerceAtLeast(1)
+            for (i in 1..steps) {
+                delay(40)
+                shownTotal = from + ((target - from) * i) / steps
+            }
+            shownTotal = target
+        }
     }
 
-    fun commitFly() {
-        val p = pendingFly
-        val online = pendingOnline
-        pendingFly = 0
-        pendingOnline = false
-        if (p <= 0) return
-        localTotal += p
-        prefs.edit().putInt("total2", localTotal).apply()
-        if (online && Online.available && nameOk) {
-            Online.submitOnlinePoints(name.trim(), flag, p) { }
-        }
+    fun flyDone() {
+        flyCount = 0
+        shownTotal = localTotal
     }
 
     // ---------------- offline quiz ----------------
     fun startQuiz() {
         val ids = QuestionBank.pick(getApplication<Application>(), ScoreCalculator.QUESTIONS_PER_ROUND, null)
-        val list = ids.mapNotNull { QuestionBank.all.getOrNull(it) }
+        val valid = ids.filter { QuestionBank.all.getOrNull(it) != null }
+        val list = valid.map { QuestionBank.all[it] }
         if (list.isEmpty()) return
+        roundIds = valid
+        quizLog = emptyList()
         round = list
         index = 0
         score = 0
@@ -266,6 +445,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val right = picked >= 0 && picked == correctShown
         lastPoints = Native.pointsFor(right)
         score += lastPoints
+        val q = currentQuestion
+        if (q != null) quizLog = quizLog + QLog(q.text(true), right, lastPoints, picked < 0)
+        val qi = roundIds.getOrNull(index)
+        if (qi != null) QuestionBank.markSeen(getApplication<Application>(), listOf(qi))
         if (right) {
             correctCount += 1
             Sfx.correct()
@@ -303,6 +486,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun finishQuiz() {
         paused = false
+        screen = Screen.RESULTS
+    }
+
+    /** Bogga natiijada -> "Next": dhibcaha ku dar, kadib lobby. */
+    fun leaveResults() {
         screen = Screen.LOBBY
         if (score > 0) {
             showReward(score, false, correctCount.toString() + "/" + round.size)
@@ -312,9 +500,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- leaderboard ----------------
     fun openBoard() {
         if (!nameOk) {
-            needName = true
-            prevScreen = Screen.LOBBY
-            screen = Screen.SETTINGS
+            openUsername(Screen.LOBBY, true)
             return
         }
         screen = Screen.BOARD
@@ -322,9 +508,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshBoard() {
-        board = null
-        myEntry = null
-        myRank = 0
+        if (boardLoading) return
         if (!Online.available) {
             boardLoading = false
             return
@@ -335,7 +519,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 boardLoading = false
             } else {
                 Online.fetchTop { list ->
-                    board = list
+                    if (list != null || board == null) board = list
                     boardLoading = false
                     val uid = Online.uid()
                     if (list != null && uid != null) {
@@ -360,9 +544,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- online duel ----------------
     fun startFind() {
         if (!nameOk) {
-            needName = true
-            prevScreen = Screen.ONLINE_HOME
-            screen = Screen.SETTINGS
+            openUsername(Screen.ONLINE_HOME, true)
             return
         }
         screen = Screen.DUEL
@@ -456,5 +638,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         startUpdateWatch()
+        viewModelScope.launch {
+            while (true) {
+                refreshBanner()
+                delay(20_000L)
+            }
+        }
     }
 }

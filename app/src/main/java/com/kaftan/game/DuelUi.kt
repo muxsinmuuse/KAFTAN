@@ -1,5 +1,9 @@
 package com.kaftan.game
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -20,7 +24,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,8 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,13 +87,7 @@ fun DuelScreen(vm: GameViewModel) {
 @Composable
 private fun SearchingView(vm: GameViewModel) {
     val so = vm.somali
-    val t = rememberInfiniteTransition(label = "radar")
-    val pulse by t.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
-        label = "pulse"
-    )
+    val d = vm.duel
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth()) { HomeButton { vm.leaveDuel(true) } }
         Column(
@@ -89,24 +95,25 @@ private fun SearchingView(vm: GameViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(150.dp)
-                        .graphicsLayer {
-                            scaleX = 0.6f + pulse * 0.8f
-                            scaleY = 0.6f + pulse * 0.8f
-                            alpha = 1f - pulse
-                        }
-                        .border(3.dp, Gold, CircleShape)
-                )
-                Box(
-                    Modifier.size(84.dp).clip(CircleShape).background(Glass),
-                    contentAlignment = Alignment.Center
-                ) { Txt("?", 44, FontWeight.Black) }
+            LoadingDots()
+            Spacer(Modifier.height(20.dp))
+            AnimatedContent(
+                targetState = d.searchStep,
+                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) },
+                label = "step"
+            ) { st ->
+                Txt(stepText(st, so), 18, FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(16.dp))
-            Txt(if (so) "Qof baa la raadinayaa..." else "Searching for a player...", 18, FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0 until 4) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .background(if (i <= d.searchStep) Gold else Glass, CircleShape)
+                    )
+                }
+            }
         }
         Txt("VS", 34, FontWeight.Black, Gold)
         Column(
@@ -114,11 +121,75 @@ private fun SearchingView(vm: GameViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Avatar(vm.name, 84, Gold)
-            Spacer(Modifier.height(10.dp))
-            Txt(vm.flag + " " + vm.name.trim(), 20, FontWeight.Bold)
+            ProfileCard(vm.name, vm.flag, d.myTotal, d.myRank, Gold)
         }
         GhostButton(if (so) "Jooji" else "Cancel") { vm.leaveDuel() }
+    }
+}
+
+private fun stepText(step: Int, so: Boolean): String = when (step) {
+    0 -> if (so) "Waxaa la hubinayaa internet-kaaga" else "Checking your internet"
+    1 -> if (so) "Waxaa la raadinayaa qof" else "Searching for a person"
+    2 -> if (so) "Waxaa la helay qof" else "A person was found"
+    else -> if (so) "Waxaa la hubinayaa internet-kiisa" else "Checking their internet"
+}
+
+/** Saddex dhibcood oo kor u hoos u dhaqaaqaya (loading). */
+@Composable
+private fun LoadingDots() {
+    val t = rememberInfiniteTransition(label = "dots")
+    val p by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+        label = "p"
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (i in 0 until 3) {
+            val ph = (p + (2 - i) * 0.2f) % 1f
+            val sc = 0.6f + 0.6f * kotlin.math.abs(kotlin.math.sin(ph * 3.1416f))
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = sc
+                        scaleY = sc
+                        alpha = 0.5f + 0.5f * (sc - 0.6f) / 0.6f
+                    }
+                    .background(Gold, CircleShape)
+            )
+        }
+    }
+}
+
+/** Kaar afar-gees ah: username, calan, dhibcaha liiska iyo kaalinta (bidix hoose, naqshadeeda). */
+@Composable
+private fun ProfileCard(name: String, flag: String, total: Long, rank: Int, ring: Color) {
+    Box(
+        Modifier
+            .size(150.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x1AFFFFFF))))
+            .border(2.dp, ring, RoundedCornerShape(26.dp))
+    ) {
+        Column(
+            Modifier.align(Alignment.Center).padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Avatar(name, 56, ring)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                flag + " " + name.trim(),
+                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text("🏆 " + total, color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        if (rank > 0) {
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp)) {
+                RankBadge(rank)
+            }
+        }
     }
 }
 
@@ -167,7 +238,7 @@ private fun PlayingView(vm: GameViewModel) {
     val oppName = if (host) r.guestName else r.hostName
     val oppFlag = if (host) r.guestFlag else r.hostFlag
     if (d.intro == 1) {
-        FoundIntro(d, myName, myFlag, oppName, oppFlag, so)
+        MatchIntro(d, myName, myFlag, oppName, oppFlag, so)
     } else if (d.intro == 2) {
         Box(Modifier.fillMaxSize())
     } else if (r.phase == "pick" || r.phase == "rolling") {
@@ -181,58 +252,62 @@ private fun PlayingView(vm: GameViewModel) {
     }
 }
 
-/** Labo kaar ayaa isu yimaada, kadibna bidix iyo midig ayay u kala baxaan. */
+/**
+ * Kaarka ka-dheelaha ayaa soo galaya, 1.3s kadib labada kaar way kala wareegaan
+ * (kaygu kor ayuu u kacaa midig, kiisu bidix), kadibna 3s ayaa la akhriyaa.
+ */
 @Composable
-private fun FoundIntro(d: DuelController, myName: String, myFlag: String, oppName: String, oppFlag: String, so: Boolean) {
+private fun MatchIntro(d: DuelController, myName: String, myFlag: String, oppName: String, oppFlag: String, so: Boolean) {
     val appear = remember { Animatable(0f) }
-    val split = remember { Animatable(0f) }
+    val swap = remember { Animatable(0f) }
+    var count by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         Sfx.pop()
-        appear.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
-        delay(350)
-        split.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
+        appear.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        delay(1300)
+        swap.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+        for (k in 3 downTo 1) {
+            count = k
+            Sfx.tick()
+            delay(1000)
+        }
+        count = 0
     }
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val csPx = with(density) { 150.dp.toPx() }
+        val dy = hPx * 0.27f
+        val dx = csPx * 0.66f
         Box(
             Modifier
                 .align(Alignment.Center)
                 .graphicsLayer {
-                    translationX = -split.value * wPx * 0.26f
+                    val sw = swap.value
+                    translationY = -dy * (1f - sw) - (1f - appear.value) * hPx * 0.2f
+                    translationX = -dx * sw
                     alpha = appear.value
-                    scaleX = 0.6f + 0.4f * appear.value
-                    scaleY = 0.6f + 0.4f * appear.value
                 }
-        ) { FoundCard(oppName, oppFlag, d.oppTotal, so, Bad) }
+        ) { ProfileCard(oppName, oppFlag, d.oppTotal, d.oppRank, Bad) }
         Box(
             Modifier
                 .align(Alignment.Center)
                 .graphicsLayer {
-                    translationX = split.value * wPx * 0.26f
-                    alpha = appear.value
-                    scaleX = 0.6f + 0.4f * appear.value
-                    scaleY = 0.6f + 0.4f * appear.value
+                    val sw = swap.value
+                    translationY = dy * (1f - sw)
+                    translationX = dx * sw
                 }
-        ) { FoundCard(myName, myFlag, d.myTotal, so, Gold) }
+        ) { ProfileCard(myName, myFlag, d.myTotal, d.myRank, Gold) }
         Txt(
-            "VS", 40, FontWeight.Black, Gold,
-            Modifier.align(Alignment.Center).graphicsLayer { alpha = split.value }
+            "VS", 36, FontWeight.Black, Gold,
+            Modifier.align(Alignment.Center).graphicsLayer { alpha = swap.value }
         )
-    }
-}
-
-@Composable
-private fun FoundCard(name: String, flag: String, total: Long, so: Boolean, ring: Color) {
-    Column(
-        Modifier.width(148.dp).glass(24).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Avatar(name, 80, ring)
-        Spacer(Modifier.height(10.dp))
-        Txt(flag + " " + name.trim(), 16, FontWeight.Black)
-        Spacer(Modifier.height(8.dp))
-        Txt("🏆 " + total, 17, FontWeight.Bold, Gold)
-        Txt(if (so) "dhibco" else "points", 12, FontWeight.Normal, Soft)
+        if (count > 0) {
+            Txt(
+                count.toString(), 64, FontWeight.Black, Gold,
+                Modifier.align(Alignment.TopCenter).padding(top = 48.dp)
+            )
+        }
     }
 }
 
@@ -244,24 +319,7 @@ private fun PickView(vm: GameViewModel, r: Room, myName: String, myFlag: String,
     val so = vm.somali
     val myTurn = r.turn == d.myRole
     val rolling = r.phase == "rolling"
-    var hi by remember(r.step) { mutableIntStateOf(0) }
     var busy by remember(r.step) { mutableStateOf(false) }
-
-    // Labada qof way arkaan: lambarrada way isbeddelaan, kadibna waxay joogsadaan lambarka la doortay.
-    LaunchedEffect(r.step, rolling) {
-        if (rolling) {
-            val free = (1..BOARD_SIZE).filter { it !in r.used }
-            if (free.isNotEmpty()) {
-                for (k in 0 until 14) {
-                    hi = free.random()
-                    Sfx.dice()
-                    delay(90L + k * 12L)
-                }
-            }
-            hi = r.number
-        }
-    }
-
     val doneCount = r.used.count { it <= BOARD_SIZE }
     val roundNo = if (doneCount + 1 > BOARD_SIZE) BOARD_SIZE else doneCount + 1
 
@@ -288,55 +346,100 @@ private fun PickView(vm: GameViewModel, r: Room, myName: String, myFlag: String,
                 else (if (so) oppName + " ayaa tuuraya..." else oppName + " is rolling..."),
                 17, FontWeight.SemiBold
             )
-            Spacer(Modifier.height(16.dp))
-            NumberBoard(r.used, hi)
-            Spacer(Modifier.height(16.dp))
-            if (myTurn && !rolling) {
-                GoldButton(if (so) "🎲 Tuur" else "🎲 Roll", !busy) {
-                    busy = true
-                    d.roll()
+            Spacer(Modifier.height(14.dp))
+            // badhanka kore: dice-ka ayaa hoos uga dhacaya lambarka
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+                if (myTurn && !rolling) {
+                    GoldButton(if (so) "🎲 Tuur" else "🎲 Roll", !busy) {
+                        busy = true
+                        d.roll()
+                    }
                 }
             }
+            Spacer(Modifier.height(30.dp))
+            DiceBoard(r.used, if (rolling) r.number else 0, r.step)
         }
         PlayerBar(myName, myFlag, if (so) "Adiga" else "You", Gold, myTurn)
     }
 }
 
+/** 10 lambar oo laba saf ah; dice-ka ayaa kor ka soo dhacaya, wareegaya, oo mid ku sitaajinaya. */
 @Composable
-private fun NumberBoard(used: List<Int>, highlight: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (row in 0 until 2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (col in 0 until 5) {
-                    val n = row * 5 + col + 1
-                    val isUsed = n in used
-                    val color = LudoColors[(n - 1) % 4]
-                    val hl = n == highlight
-                    val sc by animateFloatAsState(if (hl) 1.18f else 1f, tween(120), label = "tile")
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .scale(sc)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isUsed) Color(0x33FFFFFF) else color)
-                            .border(
-                                if (hl) 4.dp else 2.dp,
-                                if (hl) Color.White else Color(0x88FFFFFF),
-                                RoundedCornerShape(14.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            if (isUsed) "✓" else n.toString(),
-                            color = if (color == LudoColors[2] && !isUsed) Ink else Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black
-                        )
+private fun DiceBoard(used: List<Int>, target: Int, step: Int) {
+    val drop = remember(step, target) { Animatable(0f) }
+    LaunchedEffect(step, target) {
+        if (target in 1..BOARD_SIZE) {
+            launch {
+                repeat(8) {
+                    Sfx.dice()
+                    delay(250)
+                }
+            }
+            drop.animateTo(1f, tween(2100, easing = FastOutSlowInEasing))
+        }
+    }
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 10.dp
+        val tile = (maxWidth - gap * 4) / 5
+        val tilePx = with(density) { tile.toPx() }
+        val gapPx = with(density) { gap.toPx() }
+        val widthPx = with(density) { maxWidth.toPx() }
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (row in 0 until 2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (col in 0 until 5) {
+                        val n = row * 5 + col + 1
+                        NumberTile(n, n in used, n == target && drop.value > 0.92f, tile)
                     }
                 }
             }
         }
+        if (target in 1..BOARD_SIZE && drop.value > 0f) {
+            val idx = target - 1
+            val tx = (idx % 5) * (tilePx + gapPx) + tilePx / 2f
+            val ty = (idx / 5) * (tilePx + gapPx) + tilePx / 2f
+            val pr = drop.value
+            val sx = widthPx / 2f
+            val sy = -tilePx * 2.4f
+            val x = sx + (tx - sx) * pr
+            val y = sy + (ty - sy) * pr
+            Box(
+                Modifier
+                    .offset { IntOffset((x - tilePx / 2f).toInt(), (y - tilePx / 2f).toInt()) }
+                    .size(tile)
+                    .graphicsLayer { rotationZ = pr * 720f },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("🎲", fontSize = (tile.value * 0.8f).sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberTile(n: Int, isUsed: Boolean, hl: Boolean, size: androidx.compose.ui.unit.Dp) {
+    val color = LudoColors[(n - 1) % 4]
+    val sc by animateFloatAsState(if (hl) 1.18f else 1f, tween(120), label = "tile")
+    Box(
+        Modifier
+            .size(size)
+            .scale(sc)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isUsed) Color(0x33FFFFFF) else color)
+            .border(
+                if (hl) 4.dp else 2.dp,
+                if (hl) Color.White else Color(0x88FFFFFF),
+                RoundedCornerShape(14.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            if (isUsed) "✓" else n.toString(),
+            color = if (color == LudoColors[2] && !isUsed) Ink else Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Black
+        )
     }
 }
 
@@ -533,40 +636,102 @@ private fun EndedView(vm: GameViewModel) {
     val d = vm.duel
     val so = vm.somali
     val outcome = d.outcome
-    val appear = remember { Animatable(0f) }
+    val r = d.room
+    val me = d.myRole
+    val host = me == "host"
+    val myName = if (r == null) vm.name else if (host) r.hostName else r.guestName
+    val myFlag = if (r == null) vm.flag else if (host) r.hostFlag else r.guestFlag
+    val oppName = if (r == null) "-" else if (host) r.guestName else r.hostName
+    val oppFlag = if (r == null) "" else if (host) r.guestFlag else r.hostFlag
+    val myPts = d.myPoints
+    val oppPts = if (r == null) 0 else if (host) r.guestPts else r.hostPts
+    val qIds = r?.qIds ?: emptyList()
+    val nums = if (d.forfeited || r == null) emptyList() else r.used.sorted()
+    val hist = d.history
     LaunchedEffect(Unit) {
         if (outcome == "win") Sfx.win() else if (outcome == "lose") Sfx.lose() else Sfx.pop()
-        appear.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
     }
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Column(
-            Modifier.graphicsLayer {
-                scaleX = appear.value
-                scaleY = appear.value
-                alpha = appear.value.coerceIn(0f, 1f)
-            },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Txt(if (outcome == "win") "🏆" else if (outcome == "lose") "😢" else "⚖️", 96)
-            Spacer(Modifier.height(10.dp))
-            Txt(
-                if (outcome == "win") "You won" else if (outcome == "lose") "You lose" else "Draw",
-                46, FontWeight.Black,
-                if (outcome == "win") Gold else if (outcome == "lose") Bad else Color.White
-            )
-            Spacer(Modifier.height(8.dp))
-            Txt(
-                if (outcome == "win") (if (so) "Hambalyo! Adigaa guuleystay." else "Congratulations!")
-                else if (outcome == "lose") (if (so) "Mar dambe ayaad ka guuleysan doontaa." else "Better luck next time.")
-                else (if (so) "Sinnaan." else "It's a tie."),
-                16, color = Soft
-            )
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Txt(
+            if (outcome == "win") "🏆 You won" else if (outcome == "lose") "😢 You lose" else "⚖️ Draw",
+            28, FontWeight.Black,
+            if (outcome == "win") Gold else if (outcome == "lose") Bad else Color.White,
+            Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            MiniProfile(myName, myFlag, if (so) "Adiga" else "You", Gold)
+            Txt("VS", 20, FontWeight.Black, Gold)
+            MiniProfile(oppName, oppFlag, if (so) "Ka-dheelaha" else "Opponent", Bad)
         }
-        Spacer(Modifier.height(36.dp))
-        GoldButton(if (so) "Sii wad" else "Continue") { vm.finishDuel() }
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().glass(18),
+            contentPadding = PaddingValues(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (so) "Su'aasha" else "Question", color = Soft, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (so) "Adiga" else "You", color = Gold, fontSize = 12.sp, modifier = Modifier.width(50.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(if (so) "Kan kale" else "Opp.", color = Bad, fontSize = 12.sp, modifier = Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            if (nums.isEmpty()) {
+                item { Txt("—", 18, FontWeight.Normal, Soft, Modifier.fillMaxWidth().padding(16.dp)) }
+            }
+            items(nums) { n ->
+                val qi = qIds.getOrNull(n - 1)
+                val q = if (qi != null) QuestionBank.all.getOrNull(qi) else null
+                val res = hist[n]
+                val oppRole = if (host) "guest" else "host"
+                val mine = if (res == null) -1 else if (res == "r:" + me || res == "s:" + me) ScoreCalculator.POINTS_PER_CORRECT else 0
+                val theirs = if (res == null) -1 else if (res == "r:" + oppRole || res == "s:" + oppRole) ScoreCalculator.POINTS_PER_CORRECT else 0
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0x14FFFFFF)).padding(horizontal = 6.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        (if (n > BOARD_SIZE) "⭐ " else "#") + (if (n > BOARD_SIZE) n - BOARD_SIZE else n) + "  " + (q?.text(so) ?: ""),
+                        color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (mine < 0) "–" else "+" + mine,
+                        color = if (mine > 0) Gold else Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(50.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        if (theirs < 0) "–" else "+" + theirs,
+                        color = if (theirs > 0) Bad else Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (if (so) "Wadarta: " else "Total: ") + myPts,
+                    color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Black
+                )
+                Text(oppName.trim() + ": " + oppPts, color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SmallButton(if (so) "Xiga" else "Next") { vm.finishDuel() }
+        }
+    }
+}
+
+@Composable
+private fun MiniProfile(name: String, flag: String, label: String, ring: Color) {
+    Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Avatar(name, 46, ring)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            flag + " " + name.trim(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Text(label, color = Soft, fontSize = 11.sp)
     }
 }

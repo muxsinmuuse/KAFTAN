@@ -111,6 +111,20 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         private set
     var pickSeconds by mutableIntStateOf(PICK_SECONDS)
         private set
+    /** 0 = hubinta internet-kaaga, 1 = raadin, 2 = qof la helay, 3 = hubinta internet-kiisa. */
+    var searchStep by mutableIntStateOf(0)
+        private set
+    var myRank by mutableIntStateOf(0)
+        private set
+    var oppRank by mutableIntStateOf(0)
+        private set
+    /** lambar -> natiijo ("r:host", "s:guest", "n", "w"). */
+    var history by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
+    private var matched = false
+    private var oppHbSeen = false
+    private var hbOn = false
+    private var matchJob: Job? = null
 
     private var myUid = ""
     private var myName = ""
@@ -165,16 +179,125 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         myName = name
         myFlag = flag
         stage = DuelStage.SEARCHING
+        searchStep = 0
         startNetWatch()
-        Online.ensureSignedIn { ok ->
-            if (stage != DuelStage.SEARCHING) return@ensureSignedIn
-            if (!ok) {
+        searchJob = scope.launch {
+            val t0 = System.currentTimeMillis()
+            var net = false
+            for (i in 0 until 6) {
+                if (hasInternet()) {
+                    net = true
+                    break
+                }
+                delay(500)
+            }
+            val signed = net && Online.signIn()
+            if (stage != DuelStage.SEARCHING) return@launch
+            if (!signed) {
                 stage = DuelStage.NOTFOUND
-                return@ensureSignedIn
+                return@launch
             }
             myUid = Online.uid() ?: ""
-            searchJob = scope.launch { searchLoop() }
+            loadMyCard()
+            val wait = 1300L - (System.currentTimeMillis() - t0)
+            if (wait > 0L) delay(wait)
+            if (stage != DuelStage.SEARCHING) return@launch
+            searchStep = 1
+            searchLoop()
         }
+    }
+
+    private fun hasInternet(): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val n = cm.activeNetwork
+        val c = if (n != null) cm.getNetworkCapabilities(n) else null
+        c != null &&
+            c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (e: Exception) {
+        true
+    }
+
+    private fun loadMyCard() {
+        myTotal = 0L
+        myRank = 0
+        Online.fetchEntry(myUid) { e ->
+            if (e != null) {
+                myTotal = e.total
+                Online.fetchRank(e.total) { rk -> myRank = rk ?: 0 }
+            }
+        }
+    }
+
+    private fun startHeartbeat() {
+        hbJob?.cancel()
+        hbJob = scope.launch {
+            while (true) {
+                if (hbOn && netOk) {
+                    hbSeq += 1
+                    update(mapOf<String, Any>((if (myRole == "host") "hbHost" else "hbGuest") to hbSeq))
+                }
+                delay(3000)
+            }
+        }
+    }
+
+    /** Labada qof way is-helaan: hubi internet-ka ka-dheelaha, kadibna bilow. */
+    private fun onMatched() {
+        if (matched) return
+        matched = true
+        searchStep = 2
+        val r0 = room
+        val oppUid = if (myRole == "host") (r0?.guestUid ?: "") else (r0?.hostUid ?: "")
+        oppTotal = 0L
+        oppRank = 0
+        if (oppUid.isNotEmpty()) {
+            Online.fetchEntry(oppUid) { e ->
+                if (e != null) {
+                    oppTotal = e.total
+                    Online.fetchRank(e.total) { rk -> oppRank = rk ?: 0 }
+                }
+            }
+        }
+        hbOn = true
+        startHeartbeat()
+        matchJob?.cancel()
+        matchJob = scope.launch {
+            delay(1200)
+            if (stage != DuelStage.SEARCHING) return@launch
+            searchStep = 3
+            val t0 = System.currentTimeMillis()
+            while (!oppHbSeen && System.currentTimeMillis() - t0 < 12000L) {
+                delay(200)
+                if (stage != DuelStage.SEARCHING) return@launch
+            }
+            val rest = 1400L - (System.currentTimeMillis() - t0)
+            if (rest > 0L) delay(rest)
+            if (stage != DuelStage.SEARCHING) return@launch
+            if (!oppHbSeen) {
+                abortMatch()
+                return@launch
+            }
+            enterPlaying()
+        }
+    }
+
+    private fun abortMatch() {
+        val id = roomId
+        if (id != null) {
+            try {
+                db.collection("rooms").document(id).update("status", "dead")
+            } catch (e: Exception) {
+            }
+        }
+        detachListener()
+        hbJob?.cancel()
+        hbOn = false
+        matched = false
+        room = null
+        myRole = ""
+        roomId = null
+        stage = DuelStage.NOTFOUND
     }
 
     private suspend fun searchLoop() {
@@ -214,9 +337,9 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             confirmed = false
             attachListener(ref.id)
 
-            while (stage == DuelStage.SEARCHING && System.currentTimeMillis() - started < 60000L) {
+            while (stage == DuelStage.SEARCHING && !matched && System.currentTimeMillis() - started < 60000L) {
                 delay(4000)
-                if (stage != DuelStage.SEARCHING) break
+                if (stage != DuelStage.SEARCHING || matched) break
                 val cur = room
                 if (cur != null && cur.status != "waiting") continue
                 if (tryJoinExisting(ref.id)) {
@@ -227,7 +350,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                     return
                 }
             }
-            if (stage == DuelStage.SEARCHING) {
+            if (stage == DuelStage.SEARCHING && !matched) {
                 detachListener()
                 try {
                     ref.delete()
@@ -244,9 +367,15 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
 
     private suspend fun tryJoinExisting(myRoomId: String?): Boolean {
         val snaps = db.collection("rooms").whereEqualTo("status", "waiting").limit(10).get().await()
+        val seenMine = QuestionBank.seenSet(context)
         val cands = snaps.documents.filter { d ->
             val host = d.getString("hostUid") ?: ""
             host.isNotEmpty() && host != myUid && (myRoomId == null || d.id < myRoomId)
+        }.sortedBy { d ->
+            (d.get("qIds") as? List<*>)?.count { v ->
+                val n = (v as? Number)?.toInt()
+                n != null && n in seenMine
+            } ?: 0
         }
         var attempts = 0
         for (c in cands) {
@@ -287,11 +416,11 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             }
             if (stage != DuelStage.SEARCHING) return stage == DuelStage.PLAYING
             // host ma xaqiijin: ka tag
+            detachListener()
             try {
                 ref.update("status", "dead").await()
             } catch (e: Exception) {
             }
-            detachListener()
             room = null
             myRole = ""
             if (myRoomId != null) {
@@ -329,9 +458,23 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             if (stage == DuelStage.PLAYING) stage = DuelStage.NOTFOUND
             return
         }
+        if (r.status == "dead") {
+            if (stage == DuelStage.SEARCHING || stage == DuelStage.PLAYING) {
+                timerJob?.cancel()
+                watchJob?.cancel()
+                hbJob?.cancel()
+                vsJob?.cancel()
+                matchJob?.cancel()
+                hbOn = false
+                intro = 0
+                stage = DuelStage.NOTFOUND
+            }
+            return
+        }
         room = r
         paused = r.paused
         val oppHb = if (myRole == "host") r.hbGuest else r.hbHost
+        if (oppHb != 0L) oppHbSeen = true
         if (oppHb != lastOppHbVal) {
             lastOppHbVal = oppHb
             lastOppHb = System.currentTimeMillis()
@@ -340,8 +483,15 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             confirmed = true
             snap.reference.update(mapOf<String, Any>("status" to "playing", "step" to 1))
         }
-        if (r.status == "playing" && stage == DuelStage.SEARCHING) enterPlaying()
-        if (r.status == "finished" && stage != DuelStage.ENDED && stage != DuelStage.IDLE) {
+        if (r.status == "playing" && stage == DuelStage.SEARCHING) onMatched()
+        if (r.status == "finished" && stage == DuelStage.SEARCHING && matched) {
+            matchJob?.cancel()
+            hbJob?.cancel()
+            hbOn = false
+            stage = DuelStage.NOTFOUND
+            return
+        }
+        if (r.status == "finished" && stage == DuelStage.PLAYING) {
             stage = DuelStage.ENDED
             timerJob?.cancel()
             watchJob?.cancel()
@@ -351,6 +501,11 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             oppLag = false
             intro = 0
             return
+        }
+        if (stage == DuelStage.PLAYING && r.phase == "reveal" && r.number >= 1 && history[r.number] != r.result) {
+            history = history + (r.number to r.result)
+            val qi = r.qIds.getOrNull(r.number - 1)
+            if (qi != null) QuestionBank.markSeen(context, listOf(qi))
         }
         if (stage == DuelStage.PLAYING && intro == 0 && (r.step != lastStep || r.phase != lastPhase)) {
             lastStep = r.step
@@ -365,17 +520,9 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         paused = false
         oppLag = false
         lastChange = System.currentTimeMillis()
-        myTotal = 0L
-        oppTotal = 0L
-        val r0 = room
-        val oppUid = if (myRole == "host") (r0?.guestUid ?: "") else (r0?.hostUid ?: "")
-        Online.fetchEntry(Online.uid() ?: "") { e -> if (e != null) myTotal = e.total }
-        if (oppUid.isNotEmpty()) {
-            Online.fetchEntry(oppUid) { e -> if (e != null) oppTotal = e.total }
-        }
         vsJob?.cancel()
         vsJob = scope.launch {
-            delay(3600)   // kaararka ayaa kala bixi
+            delay(6400)   // kaararka: soo gal, kala wareeg, 3s akhris
             intro = 2     // shaashad madow
             delay(2000)
             intro = 0
@@ -402,16 +549,6 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 val now = System.currentTimeMillis()
                 oppLag = now - lastOppHb > 9000L
                 stalled = now - lastChange > 40000L
-            }
-        }
-        hbJob?.cancel()
-        hbJob = scope.launch {
-            while (true) {
-                delay(3000)
-                if (stage == DuelStage.PLAYING && intro == 0 && netOk) {
-                    hbSeq += 1
-                    update(mapOf<String, Any>((if (myRole == "host") "hbHost" else "hbGuest") to hbSeq))
-                }
             }
         }
     }
@@ -648,6 +785,8 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             )
         }
         forfeited = true
+        hbOn = false
+        matchJob?.cancel()
         timerJob?.cancel()
         watchJob?.cancel()
         hbJob?.cancel()
@@ -662,6 +801,15 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
     // ---------------- nadiifin ----------------
     fun leave() {
         searchJob?.cancel()
+        matchJob?.cancel()
+        hbOn = false
+        matched = false
+        oppHbSeen = false
+        searchStep = 0
+        history = emptyMap()
+        myRank = 0
+        oppRank = 0
+        lastOppHbVal = 0L
         timerJob?.cancel()
         watchJob?.cancel()
         vsJob?.cancel()

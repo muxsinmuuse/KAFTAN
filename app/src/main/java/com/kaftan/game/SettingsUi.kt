@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -44,51 +42,55 @@ fun SettingsScreen(vm: GameViewModel) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(16.dp))
-            if (vm.needName) {
-                Box(Modifier.fillMaxWidth().glass(14).padding(12.dp), contentAlignment = Alignment.Center) {
-                    Txt(
-                        if (so) "Fadlan geli magacaaga (2+ xaraf) si aad u ciyaarto online." else "Please enter your name (2+ letters) to play online.",
-                        15, FontWeight.SemiBold, Gold
+            Label("Username")
+            Column(Modifier.fillMaxWidth().glass(16).padding(14.dp)) {
+                if (vm.nameOk) {
+                    Text(vm.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    if (vm.daysLeft > 0) {
+                        Text(
+                            if (so) "Waad bedeli kartaa " + vm.daysLeft + " maalmood kadib."
+                            else "You can change it in " + vm.daysLeft + " days.",
+                            color = Soft, fontSize = 14.sp
+                        )
+                    } else {
+                        GhostButton(if (so) "Beddel username" else "Change username") {
+                            vm.openUsername(Screen.SETTINGS, false)
+                        }
+                    }
+                } else {
+                    Text(
+                        if (so) "Weli username ma samaysan." else "You have not created a username yet.",
+                        color = Soft, fontSize = 14.sp
                     )
+                    Spacer(Modifier.height(8.dp))
+                    GoldButton(if (so) "Samee username" else "Create username") {
+                        vm.openUsername(Screen.SETTINGS, false)
+                    }
                 }
-                Spacer(Modifier.height(14.dp))
             }
-
-            Label(if (so) "Magacaaga" else "Your name")
-            OutlinedTextField(
-                value = vm.name,
-                onValueChange = { vm.updateName(it) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Gold,
-                    unfocusedBorderColor = Color(0x88FFFFFF),
-                    cursorColor = Gold
-                )
-            )
 
             Spacer(Modifier.height(18.dp))
             Label(if (so) "Calanka (liiska hormuudka)" else "Flag (shown on leaderboard)")
-            for (row in FLAGS.chunked(5)) {
+            val flagRows = androidx.compose.runtime.remember { FLAGS.chunked(6) }
+            for (row in flagRows) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     for (f in row) {
                         val sel = f == vm.flag
                         Box(
                             Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(if (sel) Color(0x44FFC857) else Glass)
-                                .border(if (sel) 2.dp else 1.dp, if (sel) Gold else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                                .border(if (sel) 2.dp else 1.dp, if (sel) Gold else Color(0x33FFFFFF), RoundedCornerShape(12.dp))
                                 .clickable {
                                     Sfx.tap()
                                     vm.updateFlag(f)
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Text(f, fontSize = 28.sp) }
+                        ) { Text(f, fontSize = 26.sp) }
                     }
+                    for (k in row.size until 6) Spacer(Modifier.size(46.dp))
                 }
             }
 
@@ -121,22 +123,24 @@ fun SettingsScreen(vm: GameViewModel) {
             }
 
             Spacer(Modifier.height(22.dp))
-            Label(if (so) "Cusboonaysiin (v2.4)" else "What's new (v2.4)")
+            Label(if (so) "Cusboonaysiin (v2.5)" else "What's new (v2.5)")
             Column(Modifier.fillMaxWidth().glass(16).padding(14.dp)) {
                 val items = if (so) listOf(
-                    "• Kaararka lobby-ga waa afar gees isle'eg",
-                    "• Offline: 10 ilbiriqsi, jawaabta waad beddeli kartaa",
-                    "• Dhibcuhu waxay ku darmaan marka ciyaartu dhamaato",
-                    "• Badhanka joojinta (pause) iyo guri madow",
-                    "• Online: raadi qof, tuur lambar, 3 su'aalood oo dheeraad ah",
-                    "• 399 su'aalood oo cusub (caadi + adag)"
+                    "• Username gaar ah (14 maalmood kadib ayaa la bedeli karaa)",
+                    "• Bog soo dhaweyn iyo shuruudo",
+                    "• Liiska: jiid si aad u cusboonaysiiso, kaalintaada oo dhejisan",
+                    "• Raadinta qof: marxalado cad iyo kaararka labada qof",
+                    "• Tuurashada cusub iyo bogga natiijada",
+                    "• Calamada dalalka oo dhan",
+                    "• Su'aalaha la ciyaaray ma soo noqnoqdaan"
                 ) else listOf(
-                    "• Lobby cards are now equal squares",
-                    "• Offline: 10 seconds, you can change your answer",
-                    "• Points are added only when the game ends",
-                    "• Pause button and a black home icon",
-                    "• Online: find a person, roll a number, 3 extra questions",
-                    "• 399 new questions (normal + advanced)"
+                    "• Unique username (changeable after 14 days)",
+                    "• Welcome and terms pages",
+                    "• Leaderboard: pull to refresh, pinned rank card",
+                    "• Finding a person: clear steps and both player cards",
+                    "• New roll design and a results page",
+                    "• Flags of every country",
+                    "• Questions you played do not repeat"
                 )
                 for (t in items) {
                     Text(t, color = Soft, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))
@@ -144,7 +148,7 @@ fun SettingsScreen(vm: GameViewModel) {
             }
             Spacer(Modifier.height(20.dp))
         }
-        GoldButton(if (so) "Kaydi oo dib u noqo" else "Save & back") { vm.onBack() }
+        GoldButton(if (so) "Dib u noqo" else "Back") { vm.onBack() }
     }
 }
 

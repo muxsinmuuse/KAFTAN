@@ -43,7 +43,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -293,31 +298,25 @@ fun PlayerBar(name: String, flag: String, label: String, ring: Color, active: Bo
     }
 }
 
-/** Calaamad kaalin: 1 = dahab qurux badan, 2-3 = dahab mugdi ah, 4-5 = madow, inta kale = lambar. */
+/**
+ * Calaamad kaalin: 1 = dahab (taaj), 2-3 = dahab huruud ah, 4-5 = jawharad madow,
+ * 6+ = lambar caadi ah (goobo iyo naqshad la'aan).
+ */
 @Composable
 fun RankBadge(rank: Int) {
+    if (rank <= 0) return
     if (rank > 5) {
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Text(rank.toString(), color = Soft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-    } else {
-        val c1 = when {
-            rank == 1 -> Color(0xFFFFF1A8)
-            rank <= 3 -> Color(0xFFE2B84B)
-            else -> Color(0xFF50505C)
-        }
-        val c2 = when {
-            rank == 1 -> Color(0xFFE5A400)
-            rank <= 3 -> Color(0xFF8A6A12)
-            else -> Color(0xFF000000)
-        }
-        val ring = when {
-            rank == 1 -> Color(0xFFFFF7CC)
-            rank <= 3 -> Color(0xFFFFD66B)
-            else -> Color(0xFF8A8A99)
-        }
-        val ink = if (rank <= 3) Color(0xFF3A2A00) else Color.White
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        return
+    }
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        if (rank <= 3) {
+            val c1 = if (rank == 1) Color(0xFFFFF3A0) else Color(0xFFFFEB3B)
+            val c2 = if (rank == 1) Color(0xFFC77D00) else Color(0xFFFBC02D)
+            val ring = if (rank == 1) Color(0xFFFFFBD6) else Color(0xFFFFF176)
+            val ink = if (rank == 1) Color(0xFF3A2400) else Color(0xFF5A4300)
             Box(
                 Modifier
                     .size(38.dp)
@@ -329,11 +328,53 @@ fun RankBadge(rank: Int) {
             }
             if (rank == 1) {
                 Text(
-                    "👑",
+                    "\uD83D\uDC51",
                     fontSize = 15.sp,
                     modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, -14) }
                 )
             }
+        } else {
+            Canvas(Modifier.size(40.dp)) {
+                val w = size.width
+                val h = size.height
+                val gem = Path().apply {
+                    moveTo(w * 0.25f, h * 0.12f)
+                    lineTo(w * 0.75f, h * 0.12f)
+                    lineTo(w * 0.98f, h * 0.40f)
+                    lineTo(w * 0.5f, h * 0.96f)
+                    lineTo(w * 0.02f, h * 0.40f)
+                    close()
+                }
+                drawPath(
+                    gem,
+                    Brush.linearGradient(
+                        listOf(Color(0xFF55555F), Color(0xFF050508)),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h)
+                    )
+                )
+                drawPath(gem, Color(0xFFB9B9C9), style = Stroke(width = 2f))
+                val facet = Color(0x88FFFFFF)
+                drawLine(facet, Offset(w * 0.02f, h * 0.40f), Offset(w * 0.98f, h * 0.40f), 1.5f)
+                drawLine(facet, Offset(w * 0.25f, h * 0.12f), Offset(w * 0.38f, h * 0.40f), 1.5f)
+                drawLine(facet, Offset(w * 0.75f, h * 0.12f), Offset(w * 0.62f, h * 0.40f), 1.5f)
+                drawLine(facet, Offset(w * 0.38f, h * 0.40f), Offset(w * 0.5f, h * 0.96f), 1.5f)
+                drawLine(facet, Offset(w * 0.62f, h * 0.40f), Offset(w * 0.5f, h * 0.96f), 1.5f)
+                val shine = Path().apply {
+                    moveTo(w * 0.27f, h * 0.15f)
+                    lineTo(w * 0.45f, h * 0.15f)
+                    lineTo(w * 0.36f, h * 0.37f)
+                    close()
+                }
+                drawPath(shine, Color(0x55FFFFFF))
+            }
+            Text(
+                rank.toString(),
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.offset { IntOffset(0, 3) }
+            )
         }
     }
 }
@@ -378,5 +419,48 @@ fun PointsPill(value: String) {
         Coin(24)
         Spacer(Modifier.width(8.dp))
         Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    }
+}
+
+/** Dhibcaha kore: booskiisa waa la xusuustaa si xiddigaha ugu duulaan. */
+@Composable
+fun TrackedPointsPill(vm: GameViewModel) {
+    Box(
+        Modifier.onGloballyPositioned { c ->
+            val p = c.positionInWindow()
+            vm.setChipCenter(Offset(p.x + 36f, p.y + c.size.height / 2f))
+        }
+    ) {
+        PointsPill(vm.shownTotal.toString())
+    }
+}
+
+@Composable
+fun BlueButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = {
+            Sfx.tap()
+            onClick()
+        },
+        modifier = modifier.height(56.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A2A8C), contentColor = Color.White)
+    ) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun SmallButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = {
+            Sfx.tap()
+            onClick()
+        },
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 8.dp)
+    ) {
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }

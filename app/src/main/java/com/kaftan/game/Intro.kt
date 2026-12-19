@@ -53,11 +53,7 @@ fun IntroScreen(onDone: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onDone() },
+            .background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
         Row(

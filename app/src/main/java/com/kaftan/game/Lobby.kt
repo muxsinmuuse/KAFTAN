@@ -63,19 +63,11 @@ import kotlin.math.sin
 fun LobbyScreen(vm: GameViewModel) {
     val so = vm.somali
     var showFriends by remember { mutableStateOf(false) }
-    var rootWin by remember { mutableStateOf(Offset.Zero) }
-    var chipCenter by remember { mutableStateOf(Offset.Zero) }
-    val shown by animateIntAsState(vm.localTotal, tween(900), label = "total")
 
-    Box(Modifier.fillMaxSize().onGloballyPositioned { rootWin = it.positionInWindow() }) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().darkBand(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.onGloballyPositioned { c ->
-                        val p = c.positionInWindow()
-                        chipCenter = Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f)
-                    }
-                ) { PointsPill(shown.toString()) }
+                TrackedPointsPill(vm)
                 Spacer(Modifier.weight(1f))
                 RoundIconButton("⚙️") { vm.openSettings() }
             }
@@ -119,9 +111,6 @@ fun LobbyScreen(vm: GameViewModel) {
                     }
                 }
             }
-        }
-        if (vm.pendingFly > 0) {
-            StarFlight(vm.pendingFly, { chipCenter - rootWin }) { vm.commitFly() }
         }
         if (showFriends) {
             InfoDialog(
@@ -239,46 +228,3 @@ fun RewardDialog(vm: GameViewModel) {
     }
 }
 
-@Composable
-private fun StarFlight(count: Int, to: () -> Offset, onDone: () -> Unit) {
-    val n = count.coerceIn(8, 20)
-    val prog = remember { List(n) { Animatable(0f) } }
-    LaunchedEffect(Unit) {
-        coroutineScope {
-            for (i in 0 until n) {
-                launch {
-                    delay(i * 80L)
-                    prog[i].animateTo(1f, tween(800, easing = FastOutSlowInEasing))
-                    if (i % 2 == 0) Sfx.coin()
-                }
-            }
-        }
-        onDone()
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cx = constraints.maxWidth / 2f
-        val cy = constraints.maxHeight / 2f
-        for (i in 0 until n) {
-            val ang = i * 2.399f
-            val rad = 40f + (i % 5) * 35f
-            val sx = cx + cos(ang) * rad
-            val sy = cy + sin(ang) * rad
-            CoinBox(
-                modifier = Modifier
-                    .offset {
-                        val p = prog[i].value
-                        val t = to()
-                        val x = sx + (t.x - sx) * p
-                        val y = sy + (t.y - sy) * p - sin(p * 3.1416f) * 120f
-                        IntOffset(x.toInt(), y.toInt())
-                    }
-                    .graphicsLayer {
-                        val p = prog[i].value
-                        alpha = if (p <= 0f) 0f else 1f - 0.3f * p
-                        scaleX = 1.3f - 0.6f * p
-                        scaleY = 1.3f - 0.6f * p
-                    }
-            )
-        }
-    }
-}

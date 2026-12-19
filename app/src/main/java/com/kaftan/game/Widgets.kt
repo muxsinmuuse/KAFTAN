@@ -122,13 +122,12 @@ fun Modifier.darkBand(): Modifier =
 /** Xariiqda kore ee bogagga: dhibcaha (bidix), guri (dhex-midig), setting (midig). */
 @Composable
 fun TopBar(vm: GameViewModel, onHome: (() -> Unit)?) {
-    val shown by animateIntAsState(vm.localTotal, tween(900), label = "total")
     Row(Modifier.fillMaxWidth().darkBand(), verticalAlignment = Alignment.CenterVertically) {
         if (onHome != null) {
             HomeButton(onHome)
             Spacer(Modifier.width(10.dp))
         }
-        PointsPill(shown.toString())
+        TrackedPointsPill(vm)
         Spacer(Modifier.weight(1f))
         RoundIconButton("⚙️") { vm.openSettings() }
     }

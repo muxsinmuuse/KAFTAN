@@ -18,7 +18,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun KaftanApp(vm: GameViewModel = viewModel()) {
-    BackHandler(enabled = vm.screen != Screen.LOBBY && vm.screen != Screen.INTRO) { vm.onBack() }
+    BackHandler(
+        enabled = vm.screen != Screen.LOBBY && vm.screen != Screen.INTRO && vm.screen != Screen.WELCOME
+    ) { vm.onBack() }
     BackHandler(enabled = vm.updatePage) { }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (vm.screen != Screen.INTRO) {
@@ -28,6 +30,7 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
                 Screen.QUIZ -> 3
                 Screen.BOARD -> 4
                 Screen.SETTINGS -> 5
+                Screen.RESULTS -> 3
                 else -> 0
             }
             GameBackground(variant)
@@ -42,6 +45,10 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
             ) { s ->
                 when (s) {
                     Screen.INTRO -> IntroScreen { vm.introDone() }
+                    Screen.WELCOME -> WelcomeScreen(vm)
+                    Screen.TERMS -> TermsScreen(vm)
+                    Screen.USERNAME -> UsernameScreen(vm)
+                    Screen.RESULTS -> ResultsScreen(vm)
                     Screen.LOBBY -> LobbyScreen(vm)
                     Screen.OFFLINE_HOME -> OfflineHomeScreen(vm)
                     Screen.ONLINE_HOME -> OnlineHomeScreen(vm)
@@ -52,7 +59,9 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
                 }
             }
         }
+        UsernameBanner(vm)
         RewardDialog(vm)
+        FlyOverlay(vm)
         UpdateOverlay(vm)
         if (vm.screen == Screen.QUIZ && vm.paused) {
             PauseOverlay(vm, false, { vm.resumeQuiz() }, { vm.exitQuiz() })

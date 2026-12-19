@@ -3,6 +3,7 @@ package com.kaftan.game
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,9 +107,10 @@ fun OnlineHomeScreen(vm: GameViewModel) {
                     )
                 }
             }
-            GoldButton("Find your person") { vm.startFind() }
-            Spacer(Modifier.height(10.dp))
-            GhostButton("Get rooms") { showRooms = true }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BlueButton("Find a person", Modifier.weight(1f)) { vm.startFind() }
+                BlueButton("Get rooms", Modifier.weight(1f)) { showRooms = true }
+            }
             Spacer(Modifier.height(16.dp))
         }
         if (showRooms) {

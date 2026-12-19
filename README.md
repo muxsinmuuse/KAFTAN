@@ -1,4 +1,4 @@
-# Kaftan v2.4 🎮
+# Kaftan v2.5 🎮
 
 ## Sida loo geliyo (mar keliya: u diyaari update-ka toos ah)
 
@@ -13,14 +13,18 @@ GitHub -> repository **KAFTAN** -> **Settings** -> hoos u dhaadho **Danger Zone*
 4. Faylkan **keydi** (ha lumin). Haddii uu lumo, update-yadu ma rakibmi doonaan kii hore.
 
 ### C. Geli code-ka
-Codespace -> Explorer -> **⋯ -> Upload...** -> `kaftan-v2.4.zip`, kadibna Terminal:
+Codespace -> Explorer -> **⋯ -> Upload...** -> `kaftan-v2.5.zip`, kadibna Terminal:
 
 ```
-unzip -o kaftan-v2.4.zip && rm kaftan-v2.4.zip
+unzip -o kaftan-v2.5.zip && rm kaftan-v2.5.zip
 git add -A
-git commit -m "Kaftan v2.4"
+git commit -m "Kaftan v2.5"
 git push origin main
 ```
+
+### C2. Firestore rules (v2.5: username-yada)
+Firebase Console -> Firestore Database -> **Rules** -> ku dheji dhammaan `firestore.rules` -> **Publish**.
+Haddii tan la sameyn waayo, username-ka lama abuuri karo.
 
 ### D. Rakib
 Actions ayaa dhisaya. Marka uu cagaar noqdo, APK-ga ka soo dejiso **Releases** (bogga repository-ga, dhinaca midig) -> `Kaftan.apk`.

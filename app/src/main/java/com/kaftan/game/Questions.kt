@@ -54,13 +54,7 @@ object QuestionBank {
         }
     }
 
-    /**
-     * Doorta su'aalo aan soo noqnoqon: su'aal la arkay ma soo laabanayso ilaa dhammaan la isticmaalo.
-     * Su'aalaha la arkay waxay ku kaydsan yihiin taleefanka (seen_q).
-     */
-    @Synchronized
-    fun pick(ctx: Context, count: Int, only: Category?, exclude: Set<Int> = emptySet()): List<Int> {
-        load(ctx)
+    private fun readSeen(ctx: Context): HashSet<Int> {
         val prefs = ctx.getSharedPreferences("kaftan", Context.MODE_PRIVATE)
         val seen = HashSet<Int>()
         val raw = prefs.getString("seen_q", "") ?: ""
@@ -68,15 +62,39 @@ object QuestionBank {
             val v = s.toIntOrNull()
             if (v != null) seen.add(v)
         }
-        val pool = all.indices.filter { (only == null || all[it].category == only) && it !in exclude }
-        var fresh = pool.filter { it !in seen }
-        if (fresh.size < count) {
-            seen.removeAll(pool.toSet())
-            fresh = pool
-        }
-        val chosen = fresh.shuffled().take(count)
-        seen.addAll(chosen)
+        return seen
+    }
+
+    private fun saveSeen(ctx: Context, seen: Set<Int>) {
+        val prefs = ctx.getSharedPreferences("kaftan", Context.MODE_PRIVATE)
         prefs.edit().putString("seen_q", seen.joinToString(",")).apply()
-        return chosen
+    }
+
+    fun seenSet(ctx: Context): Set<Int> = readSeen(ctx)
+
+    /** Calaamadee su'aalaha la ciyaaray (qof walba taleefankiisa ayay ku kaydsan yihiin). */
+    @Synchronized
+    fun markSeen(ctx: Context, ids: Collection<Int>) {
+        val seen = readSeen(ctx)
+        seen.addAll(ids)
+        saveSeen(ctx, seen)
+    }
+
+    /**
+     * Doorta su'aalo aan la arkin. Su'aal la ciyaaray ma soo laabanayso ilaa dhammaan la isticmaalo.
+     * Calaamadaynta waxaa sameeya markSeen (marka su'aasha la ciyaaro).
+     */
+    @Synchronized
+    fun pick(ctx: Context, count: Int, only: Category?, exclude: Set<Int> = emptySet()): List<Int> {
+        load(ctx)
+        val seen = readSeen(ctx)
+        val pool = all.indices.filter { (only == null || all[it].category == only) && it !in exclude }
+        val fresh = pool.filter { it !in seen }.shuffled()
+        if (fresh.size >= count) return fresh.take(count)
+        // wareegga waa dhamaaday: dib u bilow
+        seen.removeAll(pool.toSet())
+        saveSeen(ctx, seen)
+        val rest = pool.filter { it !in fresh }.shuffled()
+        return (fresh + rest).take(count)
     }
 }
