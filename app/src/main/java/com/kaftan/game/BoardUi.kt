@@ -31,7 +31,7 @@ fun BoardScreen(vm: GameViewModel) {
     val so = vm.somali
     val myUid = Online.uid()
     Column(Modifier.fillMaxSize().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().darkBand(), verticalAlignment = Alignment.CenterVertically) {
             HomeButton { vm.goLobby() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Txt("🏆 " + (if (so) "Liiska hormuudka" else "Leaderboard"), 24, FontWeight.Black, Gold)

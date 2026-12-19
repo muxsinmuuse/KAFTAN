@@ -39,10 +39,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -108,17 +111,25 @@ fun PauseButton(onClick: () -> Unit) {
     }
 }
 
+/** Xariiq madow khafiif ah oo bar-ka kore ka duwaya background-ka bogga. */
+fun Modifier.darkBand(): Modifier =
+    this
+        .clip(RoundedCornerShape(24.dp))
+        .background(Color(0x66000000))
+        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(24.dp))
+        .padding(horizontal = 8.dp, vertical = 6.dp)
+
 /** Xariiqda kore ee bogagga: dhibcaha (bidix), guri (dhex-midig), setting (midig). */
 @Composable
 fun TopBar(vm: GameViewModel, onHome: (() -> Unit)?) {
     val shown by animateIntAsState(vm.localTotal, tween(900), label = "total")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PointsPill(shown.toString())
-        Spacer(Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().darkBand(), verticalAlignment = Alignment.CenterVertically) {
         if (onHome != null) {
             HomeButton(onHome)
             Spacer(Modifier.width(10.dp))
         }
+        PointsPill(shown.toString())
+        Spacer(Modifier.weight(1f))
         RoundIconButton("⚙️") { vm.openSettings() }
     }
 }
@@ -244,6 +255,105 @@ fun GameBackdrop() {
                     .graphicsLayer { alpha = 0.18f + 0.22f * sin(prog * 3.14f) }
             ) {
                 Txt(it.first, 30 + (i % 3) * 8)
+            }
+        }
+    }
+}
+
+/** Naqshad firfircoon oo kaararka lobby-ga gadaashooda ah (4 nooc). */
+@Composable
+fun CardArt(kind: Int, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "cardArt")
+    val p by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
+        label = "p"
+    )
+    val q by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
+        label = "q"
+    )
+    val twoPi = 6.2832f
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val c = Offset(w * 0.5f, h * 0.5f)
+        when (kind) {
+            0 -> {
+                // Ciyaar: wareegyo iyo xiddigo kor u kaca + iftiin dhaadheer oo gudbaya
+                for (i in 0 until 10) {
+                    val prog = (p * 1f + i * 0.173f) % 1f
+                    val x = w * ((i * 0.37f + 0.08f) % 1f)
+                    val y = h * (1.1f - prog * 1.3f)
+                    val r = w * (0.025f + 0.02f * ((i * 5) % 4))
+                    drawCircle(Color(0x30FFFFFF), r, Offset(x, y))
+                    drawCircle(Color(0x66FFFFFF), r, Offset(x, y), style = Stroke(2f))
+                }
+                for (i in 0 until 6) {
+                    val a = 0.25f + 0.75f * abs(sin((q + i * 0.17f) * 3.1416f))
+                    val sx = w * ((i * 0.23f + 0.1f) % 1f)
+                    val sy = h * ((i * 0.31f + 0.12f) % 1f)
+                    drawLine(Color.White.copy(alpha = a * 0.7f), Offset(sx - 6f, sy), Offset(sx + 6f, sy), strokeWidth = 2.5f)
+                    drawLine(Color.White.copy(alpha = a * 0.7f), Offset(sx, sy - 6f), Offset(sx, sy + 6f), strokeWidth = 2.5f)
+                }
+                val sx = (p * 2.4f - 0.7f) * w
+                drawLine(Color(0x2EFFFFFF), Offset(sx, 0f), Offset(sx - w * 0.35f, h), strokeWidth = w * 0.10f)
+            }
+            1 -> {
+                // Liiska: falaadho wareegaya + dhalaal + koob dahab ah
+                for (k in 0 until 10) {
+                    val ang = p * twoPi + k * (twoPi / 10f)
+                    val end = Offset(c.x + cos(ang) * w, c.y + sin(ang) * w)
+                    drawLine(Color(0x26FFFFFF), c, end, strokeWidth = w * 0.07f)
+                }
+                for (k in 1..3) {
+                    val prog = (q + k * 0.33f) % 1f
+                    drawCircle(Color.White.copy(alpha = (1f - prog) * 0.3f), w * 0.55f * prog, c, style = Stroke(3f))
+                }
+                for (i in 0 until 7) {
+                    val a = 0.2f + 0.8f * abs(sin((q + i * 0.14f) * 3.1416f))
+                    drawCircle(Color(0xFFFFF3B0).copy(alpha = a), 3.5f, Offset(w * ((i * 0.29f + 0.07f) % 1f), h * ((i * 0.43f + 0.1f) % 1f)))
+                }
+            }
+            2 -> {
+                // Online: radar + xariiqyo tamar leh
+                for (k in 0 until 3) {
+                    val prog = (p * 2f + k * 0.33f) % 1f
+                    drawCircle(Color.White.copy(alpha = (1f - prog) * 0.38f), w * 0.75f * prog, c, style = Stroke(3.5f))
+                }
+                val ang = p * twoPi * 2f
+                drawLine(Color(0x44FFFFFF), c, Offset(c.x + cos(ang) * w * 0.7f, c.y + sin(ang) * w * 0.7f), strokeWidth = 4f)
+                for (i in 0 until 5) {
+                    val prog = (p * 3f + i * 0.2f) % 1f
+                    val y = h * prog
+                    drawLine(Color.White.copy(alpha = 0.18f * (1f - prog)), Offset(0f, y), Offset(w, y - h * 0.18f), strokeWidth = 3f)
+                }
+                for (i in 0 until 4) {
+                    val a = 0.3f + 0.7f * abs(sin((q + i * 0.25f) * 3.1416f))
+                    drawCircle(Color(0xFFFFB3C7).copy(alpha = a), 4f, Offset(w * ((i * 0.31f + 0.12f) % 1f), h * ((i * 0.47f + 0.15f) % 1f)))
+                }
+            }
+            else -> {
+                // Saaxiibo: dhibco wareegaya + iftiin garaacaya
+                drawCircle(
+                    Color.White.copy(alpha = 0.10f + 0.10f * abs(sin(q * 3.1416f))),
+                    w * (0.36f + 0.06f * q),
+                    c
+                )
+                for (k in 0 until 7) {
+                    val ang = p * twoPi + k * (twoPi / 7f)
+                    val pos = Offset(c.x + cos(ang) * w * 0.40f, c.y + sin(ang) * h * 0.40f)
+                    drawCircle(Color(0x40FFFFFF), w * 0.06f, pos)
+                    drawCircle(Color(0x88FFFFFF), w * 0.06f, pos, style = Stroke(2f))
+                }
+                for (k in 0 until 5) {
+                    val ang = -p * twoPi * 1.5f + k * (twoPi / 5f)
+                    val pos = Offset(c.x + cos(ang) * w * 0.24f, c.y + sin(ang) * h * 0.24f)
+                    drawCircle(Color(0x55FFFFFF), w * 0.03f, pos)
+                }
             }
         }
     }

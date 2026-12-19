@@ -21,7 +21,17 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
     BackHandler(enabled = vm.screen != Screen.LOBBY && vm.screen != Screen.INTRO) { vm.onBack() }
     BackHandler(enabled = vm.updatePage) { }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (vm.screen != Screen.INTRO) GameBackground()
+        if (vm.screen != Screen.INTRO) {
+            val variant = when (vm.screen) {
+                Screen.OFFLINE_HOME -> 1
+                Screen.ONLINE_HOME, Screen.DUEL -> 2
+                Screen.QUIZ -> 3
+                Screen.BOARD -> 4
+                Screen.SETTINGS -> 5
+                else -> 0
+            }
+            GameBackground(variant)
+        }
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             AnimatedContent(
                 targetState = vm.screen,

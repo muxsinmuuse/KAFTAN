@@ -1,4 +1,4 @@
-# Kaftan v2.3 🎮
+# Kaftan v2.4 🎮
 
 ## Sida loo geliyo (mar keliya: u diyaari update-ka toos ah)
 
@@ -13,12 +13,12 @@ GitHub -> repository **KAFTAN** -> **Settings** -> hoos u dhaadho **Danger Zone*
 4. Faylkan **keydi** (ha lumin). Haddii uu lumo, update-yadu ma rakibmi doonaan kii hore.
 
 ### C. Geli code-ka
-Codespace -> Explorer -> **⋯ -> Upload...** -> `kaftan-v2.3.zip`, kadibna Terminal:
+Codespace -> Explorer -> **⋯ -> Upload...** -> `kaftan-v2.4.zip`, kadibna Terminal:
 
 ```
-unzip -o kaftan-v2.3.zip && rm kaftan-v2.3.zip
+unzip -o kaftan-v2.4.zip && rm kaftan-v2.4.zip
 git add -A
-git commit -m "Kaftan v2.3"
+git commit -m "Kaftan v2.4"
 git push origin main
 ```
 

@@ -218,12 +218,30 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         score = 0
         correctCount = 0
         lastPoints = 0
-        order = listOf(0, 1, 2, 3).shuffled()
+        order = shuffledOrder(list[0])
         picked = -1
         revealed = false
         paused = false
         secondsLeft = ScoreCalculator.OFFLINE_SECONDS
         screen = Screen.QUIZ
+    }
+
+    /**
+     * Isku-xigxiga doorashooyinka: jawaabta saxda ah meel walba ayay gali kartaa.
+     * Haddii su'aasha mar kale la weydiiyo, jawaabta saxda ah meel ka duwan ayay gelaysaa.
+     */
+    private fun shuffledOrder(q: Question?): List<Int> {
+        var o = listOf(0, 1, 2, 3).shuffled()
+        if (q == null) return o
+        val key = "lp_" + q.text(true).hashCode()
+        val last = prefs.getInt(key, -1)
+        var tries = 0
+        while (last >= 0 && o.indexOf(q.correct) == last && tries < 30) {
+            o = listOf(0, 1, 2, 3).shuffled()
+            tries += 1
+        }
+        prefs.edit().putInt(key, o.indexOf(q.correct)).apply()
+        return o
     }
 
     fun tick() {
@@ -262,7 +280,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         index += 1
-        order = listOf(0, 1, 2, 3).shuffled()
+        order = shuffledOrder(round.getOrNull(index))
         picked = -1
         revealed = false
         secondsLeft = ScoreCalculator.OFFLINE_SECONDS

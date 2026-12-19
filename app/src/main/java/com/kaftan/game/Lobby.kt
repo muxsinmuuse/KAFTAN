@@ -69,7 +69,7 @@ fun LobbyScreen(vm: GameViewModel) {
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootWin = it.positionInWindow() }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().darkBand(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.onGloballyPositioned { c ->
                         val p = c.positionInWindow()
@@ -93,13 +93,13 @@ fun LobbyScreen(vm: GameViewModel) {
                             Modifier.size(s.dp), m, "🎯",
                             if (so) "Ciyaar" else "Play",
                             if (so) "Offline" else "Offline",
-                            Color(0xFF7B5CFF), Color(0xFF3A2BA8), null
+                            Color(0xFF7B5CFF), Color(0xFF3A2BA8), null, 0
                         ) { vm.openOfflineHome() }
                         LobbyCard(
                             Modifier.size(s.dp), m, "🏆",
                             if (so) "Liiska" else "Leaderboard",
                             if (so) "Kaalintaada" else "Your rank",
-                            Color(0xFFFFB347), Color(0xFFD9772B), null
+                            Color(0xFFFFB347), Color(0xFFD9772B), null, 1
                         ) { vm.openBoard() }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
@@ -108,13 +108,13 @@ fun LobbyScreen(vm: GameViewModel) {
                             "Online",
                             if (so) "Ka dheeli qof" else "Duel a player",
                             Color(0xFFFF5C7A), Color(0xFFB5179E),
-                            if (vm.showNew) "NEW" else null
+                            if (vm.showNew) "NEW" else null, 2
                         ) { vm.openOnlineHome() }
                         LobbyCard(
                             Modifier.size(s.dp), m, "👥",
                             if (so) "Saaxiibo" else "Friends",
                             if (so) "Dhawaan" else "Coming soon",
-                            Color(0xFF2EC4B6), Color(0xFF1B7F8C), null
+                            Color(0xFF2EC4B6), Color(0xFF1B7F8C), null, 3
                         ) { showFriends = true }
                     }
                 }
@@ -144,6 +144,7 @@ private fun LobbyCard(
     c1: Color,
     c2: Color,
     badge: String?,
+    art: Int,
     onClick: () -> Unit
 ) {
     val src = remember { MutableInteractionSource() }
@@ -163,9 +164,9 @@ private fun LobbyCard(
                 Sfx.tap()
                 onClick()
             }
-            .padding(m[4].dp)
     ) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        CardArt(art, Modifier.fillMaxSize())
+        Column(Modifier.align(Alignment.Center).padding(m[4].dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(emoji, fontSize = m[0].sp)
             Spacer(Modifier.height(6.dp))
             Txt(title, m[1].toInt(), FontWeight.Black)

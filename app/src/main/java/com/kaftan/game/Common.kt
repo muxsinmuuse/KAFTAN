@@ -65,7 +65,18 @@ private class Star(val x: Float, val y: Float, val r: Float, val phase: Float)
 
 /** Background-ka ciyaarta: gradient, nalal waaweyn oo socda iyo xiddigo dhalaalaya. */
 @Composable
-fun GameBackground() {
+fun GameBackground(variant: Int = 0) {
+    val pal = when (variant) {
+        1 -> listOf(Color(0xFF04202B), Color(0xFF0B4F6C), Color(0xFF1B8DA6))   // offline: buluug-cagaar
+        2 -> listOf(Color(0xFF2B0716), Color(0xFF6B1240), Color(0xFFB5223F))   // online: casaan-guduud
+        3 -> listOf(Color(0xFF070B26), Color(0xFF1B2A6B), Color(0xFF3F51B5))   // quiz: buluug mugdi
+        4 -> listOf(Color(0xFF241104), Color(0xFF63360B), Color(0xFFB5651D))   // liiska: bunni-dahab
+        5 -> listOf(Color(0xFF0E1118), Color(0xFF222A3A), Color(0xFF3B4A63))   // settings: bir-mugdi
+        else -> listOf(Color(0xFF0F0838), Color(0xFF2A1A85), Color(0xFF6A2BB8)) // lobby: guduud
+    }
+    val c0 by animateColorAsState(pal[0], tween(700), label = "bg0")
+    val c1 by animateColorAsState(pal[1], tween(700), label = "bg1")
+    val c2 by animateColorAsState(pal[2], tween(700), label = "bg2")
     val stars = remember {
         val rnd = Random(7)
         List(48) { Star(rnd.nextFloat(), rnd.nextFloat(), 1.2f + rnd.nextFloat() * 2.4f, rnd.nextFloat()) }
@@ -86,7 +97,7 @@ fun GameBackground() {
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF0F0838), Color(0xFF2A1A85), Color(0xFF6A2BB8))))
+        drawRect(Brush.verticalGradient(listOf(c0, c1, c2)))
         val orbs = listOf(
             Triple(Offset(w * (0.15f + 0.12f * drift), h * 0.2f), w * 0.55f, Color(0x55FFC857)),
             Triple(Offset(w * (0.9f - 0.15f * drift), h * 0.45f), w * 0.6f, Color(0x4400C2FF)),
