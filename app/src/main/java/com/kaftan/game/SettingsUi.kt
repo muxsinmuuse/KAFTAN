@@ -123,7 +123,7 @@ fun SettingsScreen(vm: GameViewModel) {
             }
 
             Spacer(Modifier.height(22.dp))
-            Label(if (so) "Cusboonaysiin (v2.5)" else "What's new (v2.5)")
+            Label(if (so) "Cusboonaysiin (v2.6)" else "What's new (v2.6)")
             Column(Modifier.fillMaxWidth().glass(16).padding(14.dp)) {
                 val items = if (so) listOf(
                     "• Username gaar ah (14 maalmood kadib ayaa la bedeli karaa)",

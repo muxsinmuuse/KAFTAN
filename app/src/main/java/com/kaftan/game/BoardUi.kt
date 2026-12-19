@@ -169,20 +169,19 @@ fun BoardScreen(vm: GameViewModel) {
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
                 )
             }
-            AnimatedVisibility(
-                visible = pinned == 1,
-                modifier = Modifier.align(Alignment.TopCenter),
-                enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut()
-            ) { MyRankCard(vm) }
-            AnimatedVisibility(
-                visible = pinned == 2,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
-            ) { MyRankCard(vm) }
+            Box(Modifier.align(Alignment.TopCenter)) { PinnedRank(vm, pinned == 1, true) }
+            Box(Modifier.align(Alignment.BottomCenter)) { PinnedRank(vm, pinned == 2, false) }
         }
     }
+}
+
+@Composable
+private fun PinnedRank(vm: GameViewModel, visible: Boolean, top: Boolean) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically { if (top) -it else it } + fadeIn(),
+        exit = slideOutVertically { if (top) -it else it } + fadeOut()
+    ) { MyRankCard(vm) }
 }
 
 /** Kaarka kaalintayda (dhejiyaa) - ka muuqda marka safkaygu qarsoon yahay. */

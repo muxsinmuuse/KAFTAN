@@ -30,7 +30,7 @@ android {
         minSdk = 23 // Android 6.0 ilaa kuwa cusub
         targetSdk = 34
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
-        versionName = "2.5"
+        versionName = "2.6"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         }
