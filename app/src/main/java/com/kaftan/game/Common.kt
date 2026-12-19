@@ -215,6 +215,7 @@ fun OptionButton(text: String, state: Int, enabled: Boolean, onClick: () -> Unit
             1 -> Good
             2 -> Bad
             3 -> Color(0x0DFFFFFF)
+            4 -> Color(0x66FFC857)
             else -> Glass
         },
         tween(250),
@@ -231,15 +232,15 @@ fun OptionButton(text: String, state: Int, enabled: Boolean, onClick: () -> Unit
             .scale(sc)
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled && state == 0) { onClick() }
+            .border(if (state == 4) 2.dp else 1.dp, if (state == 4) Gold else Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled && (state == 0 || state == 4)) { onClick() }
             .padding(vertical = 16.dp, horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
             color = Color.White,
-            fontSize = 18.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
@@ -262,9 +263,14 @@ fun Avatar(name: String, size: Int = 56, ring: Color = Gold) {
 }
 
 @Composable
-fun PlayerBar(name: String, flag: String, label: String, ring: Color) {
+fun PlayerBar(name: String, flag: String, label: String, ring: Color, active: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().glass(22).padding(12.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))))
+            .border(if (active) 3.dp else 1.dp, if (active) ring else Color(0x44FFFFFF), RoundedCornerShape(24.dp))
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(name, 52, ring)

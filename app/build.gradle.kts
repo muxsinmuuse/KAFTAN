@@ -14,12 +14,23 @@ android {
     namespace = "com.kaftan.game"
     compileSdk = 34
 
+    // C++ (JNI): runner-ka GitHub wuxuu horeyba u haystaa NDK; waxaan isticmaalaynaa kii ugu dambeeyay.
+    val ndkHome: String? = System.getenv("ANDROID_NDK_LATEST_HOME")
+    if (ndkHome != null && File(ndkHome).exists()) {
+        ndkVersion = File(ndkHome).name
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.kaftan.game"
         minSdk = 23 // Android 6.0 ilaa kuwa cusub
         targetSdk = 34
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
-        versionName = "2.2"
+        versionName = "2.3"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         }

@@ -1,2 +1,2 @@
-SO: Features cusub: lobby nadiif ah, calaamad dhibco cusub, badhan guri, update toos ah iyo xalinta dhibaatooyin.
-EN: New features: a cleaner lobby, a new points icon, a home button, automatic in-game updates and bug fixes.
+SO: Kaararka lobby-ga waa afar gees isle'eg. Offline: 10 ilbiriqsi, jawaabta waad beddeli kartaa, dhibcuhu waxay ku darmaan marka ciyaartu dhamaato, pause iyo guri madow. Online: raadi qof, tuur lambar, 3 su'aalood oo dheeraad ah. 200 su'aalood oo cusub aan soo noqnoqonayn. C++ la sii daray.
+EN: Lobby cards are equal squares. Offline: 10 seconds, change your answer, points added only when the game ends, pause and a black home icon. Online: find a person, roll a number, 3 extra questions. 200 new non-repeating questions. C++ added.

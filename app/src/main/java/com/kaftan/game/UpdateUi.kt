@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,10 +111,16 @@ private fun UpdateDialog(vm: GameViewModel) {
                 Txt("🎁", 58)
                 Spacer(Modifier.height(10.dp))
                 Txt(
-                    if (so) "Waxaa soo kordhay features cusub marka adoo mahadsan la jaanqaad game-keena cusub"
-                    else "New features have been added. Please keep up with our new game",
-                    18, FontWeight.SemiBold
+                    if (so) "Cusboonaysiin cusub ayaa diyaar ah" else "A new update is available",
+                    20, FontWeight.Black, Gold
                 )
+                Spacer(Modifier.height(10.dp))
+                Txt(if (so) "Waxa cusub:" else "What's new:", 14, FontWeight.Bold, Soft)
+                Spacer(Modifier.height(6.dp))
+                val notes = vm.update?.let { if (so) it.so else it.en } ?: ""
+                Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                    Txt(notes, 16, FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(22.dp))
                 GoldButton("Update") { vm.beginUpdate() }
                 Spacer(Modifier.height(10.dp))

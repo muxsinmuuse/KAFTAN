@@ -80,36 +80,43 @@ fun LobbyScreen(vm: GameViewModel) {
                 RoundIconButton("⚙️") { vm.openSettings() }
             }
             Spacer(Modifier.height(14.dp))
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LobbyCard(
-                        Modifier.weight(1f).fillMaxHeight(), "🎯",
-                        if (so) "Ciyaar" else "Play",
-                        if (so) "Offline • liis la'aan" else "Offline • no ranking",
-                        Color(0xFF7B5CFF), Color(0xFF3A2BA8), null
-                    ) { vm.startQuiz() }
-                    LobbyCard(
-                        Modifier.weight(1f).fillMaxHeight(), "🏆",
-                        if (so) "Liiska" else "Leaderboard",
-                        if (so) "Kaalintaada" else "Your rank",
-                        Color(0xFFFFB347), Color(0xFFD9772B), null
-                    ) { vm.openBoard() }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LobbyCard(
-                        Modifier.weight(1f).fillMaxHeight(), "⚔️",
-                        "Online",
-                        if (so) "Ka dheeli qof dhab ah" else "Duel a real player",
-                        Color(0xFFFF5C7A), Color(0xFFB5179E),
-                        if (vm.showNew) "NEW" else null
-                    ) { vm.openDuel() }
-                    LobbyCard(
-                        Modifier.weight(1f).fillMaxHeight(), "👥",
-                        if (so) "Saaxiibo" else "Friends",
-                        if (so) "Dhawaan" else "Coming soon",
-                        Color(0xFF2EC4B6), Color(0xFF1B7F8C), null
-                    ) { showFriends = true }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val gap = 14f
+                val s = Native.squareCard(maxWidth.value, maxHeight.value, gap)
+                val m = Native.cardMetrics(s)
+                Column(
+                    Modifier.align(Alignment.Center),
+                    verticalArrangement = Arrangement.spacedBy(gap.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
+                        LobbyCard(
+                            Modifier.size(s.dp), m, "🎯",
+                            if (so) "Ciyaar" else "Play",
+                            if (so) "Offline" else "Offline",
+                            Color(0xFF7B5CFF), Color(0xFF3A2BA8), null
+                        ) { vm.openOfflineHome() }
+                        LobbyCard(
+                            Modifier.size(s.dp), m, "🏆",
+                            if (so) "Liiska" else "Leaderboard",
+                            if (so) "Kaalintaada" else "Your rank",
+                            Color(0xFFFFB347), Color(0xFFD9772B), null
+                        ) { vm.openBoard() }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
+                        LobbyCard(
+                            Modifier.size(s.dp), m, "⚔️",
+                            "Online",
+                            if (so) "Ka dheeli qof" else "Duel a player",
+                            Color(0xFFFF5C7A), Color(0xFFB5179E),
+                            if (vm.showNew) "NEW" else null
+                        ) { vm.openOnlineHome() }
+                        LobbyCard(
+                            Modifier.size(s.dp), m, "👥",
+                            if (so) "Saaxiibo" else "Friends",
+                            if (so) "Dhawaan" else "Coming soon",
+                            Color(0xFF2EC4B6), Color(0xFF1B7F8C), null
+                        ) { showFriends = true }
+                    }
                 }
             }
         }
@@ -117,7 +124,12 @@ fun LobbyScreen(vm: GameViewModel) {
             StarFlight(vm.pendingFly, { chipCenter - rootWin }) { vm.commitFly() }
         }
         if (showFriends) {
-            FriendsDialog(so) { showFriends = false }
+            InfoDialog(
+                "🛠️",
+                if (so) "Waxaa ku socota shaqo farsamo. Adeeg goor dhow ayaad heli doontaa. Fadlan dulqaado."
+                else "Technical work is in progress. You will get this service soon. Please be patient.",
+                so
+            ) { showFriends = false }
         }
     }
 }
@@ -125,6 +137,7 @@ fun LobbyScreen(vm: GameViewModel) {
 @Composable
 private fun LobbyCard(
     modifier: Modifier,
+    m: FloatArray,
     emoji: String,
     title: String,
     subtitle: String,
@@ -143,21 +156,21 @@ private fun LobbyCard(
     Box(
         modifier
             .scale(sc)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(m[3].dp))
             .background(Brush.linearGradient(listOf(c1, c2)))
-            .border(1.5.dp, Color(0x77FFFFFF), RoundedCornerShape(26.dp))
+            .border(1.5.dp, Color(0x77FFFFFF), RoundedCornerShape(m[3].dp))
             .clickable(interactionSource = src, indication = null) {
                 Sfx.tap()
                 onClick()
             }
-            .padding(12.dp)
+            .padding(m[4].dp)
     ) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(emoji, fontSize = 58.sp)
+            Text(emoji, fontSize = m[0].sp)
             Spacer(Modifier.height(6.dp))
-            Txt(title, 22, FontWeight.Black)
+            Txt(title, m[1].toInt(), FontWeight.Black)
             Spacer(Modifier.height(2.dp))
-            Txt(subtitle, 13, color = Color(0xDDFFFFFF))
+            Txt(subtitle, m[2].toInt(), color = Color(0xDDFFFFFF))
         }
         if (badge != null) {
             Box(
@@ -167,51 +180,6 @@ private fun LobbyCard(
                     .background(Color(0xFFFF1744))
                     .padding(horizontal = 9.dp, vertical = 3.dp)
             ) { Text(badge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black) }
-        }
-    }
-}
-
-@Composable
-private fun FriendsDialog(so: Boolean, onClose: () -> Unit) {
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        Sfx.pop()
-        appear.animateTo(1f, spring(dampingRatio = 0.6f))
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(0xAA000000))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier
-                .padding(28.dp)
-                .graphicsLayer {
-                    scaleX = appear.value
-                    scaleY = appear.value
-                    alpha = appear.value.coerceIn(0f, 1f)
-                }
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF3A2BA8), Color(0xFF1B1464))))
-                .border(2.dp, Gold, RoundedCornerShape(28.dp))
-                .padding(22.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    RoundIconButton("✕") { onClose() }
-                }
-                Txt("🛠️", 54)
-                Spacer(Modifier.height(10.dp))
-                Txt(
-                    if (so) "Waxaa ku socota shaqo farsamo. Adeeg goor dhow ayaad heli doontaa. Fadlan dulqaado."
-                    else "Technical work is in progress. You will get this service soon. Please be patient.",
-                    18, FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(20.dp))
-                GoldButton(if (so) "Dib u noqo" else "Back") { onClose() }
-            }
         }
     }
 }

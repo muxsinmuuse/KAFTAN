@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { INTRO, LOBBY, QUIZ, BOARD, DUEL, SETTINGS }
+enum class Screen { INTRO, LOBBY, OFFLINE_HOME, ONLINE_HOME, QUIZ, BOARD, DUEL, SETTINGS }
 
 data class Reward(val points: Int, val online: Boolean, val info: String)
 
@@ -37,6 +37,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putLong("v2_first", f).apply()
         }
         firstSeen = f
+        QuestionBank.load(app)
     }
 
     var screen by mutableStateOf(Screen.INTRO)
@@ -70,8 +71,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var picked by mutableIntStateOf(-1)
         private set
-    var secondsLeft by mutableIntStateOf(ScoreCalculator.QUESTION_SECONDS)
+    var secondsLeft by mutableIntStateOf(ScoreCalculator.OFFLINE_SECONDS)
         private set
+    var revealed by mutableStateOf(false)
+        private set
+    var paused by mutableStateOf(false)
+        private set
+    private var prevScreen = Screen.LOBBY
     var score by mutableIntStateOf(0)
         private set
     var correctCount by mutableIntStateOf(0)
@@ -124,20 +130,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSettings() {
+        prevScreen = screen
         screen = Screen.SETTINGS
+    }
+
+    fun openOfflineHome() {
+        screen = Screen.OFFLINE_HOME
+    }
+
+    fun openOnlineHome() {
+        screen = Screen.ONLINE_HOME
     }
 
     fun onBack() {
         when (screen) {
-            Screen.QUIZ, Screen.BOARD -> screen = Screen.LOBBY
+            Screen.OFFLINE_HOME, Screen.ONLINE_HOME, Screen.BOARD -> screen = Screen.LOBBY
+            Screen.QUIZ -> if (paused) resumeQuiz() else pauseQuiz()
             Screen.SETTINGS -> {
                 needName = false
-                screen = Screen.LOBBY
+                screen = if (prevScreen == Screen.OFFLINE_HOME || prevScreen == Screen.ONLINE_HOME) prevScreen else Screen.LOBBY
             }
             Screen.DUEL -> {
                 val st = duel.stage
                 if (st == DuelStage.ENDED) finishDuel()
-                else if (st != DuelStage.PLAYING) leaveDuel()
+                else if (st == DuelStage.PLAYING) duel.pauseTap()
+                else leaveDuel()
             }
             else -> {
             }
@@ -193,32 +210,43 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- offline quiz ----------------
     fun startQuiz() {
-        round = ALL_QUESTIONS.shuffled().take(ScoreCalculator.QUESTIONS_PER_ROUND)
+        val ids = QuestionBank.pick(getApplication<Application>(), ScoreCalculator.QUESTIONS_PER_ROUND, null)
+        val list = ids.mapNotNull { QuestionBank.all.getOrNull(it) }
+        if (list.isEmpty()) return
+        round = list
         index = 0
         score = 0
         correctCount = 0
         lastPoints = 0
         order = listOf(0, 1, 2, 3).shuffled()
         picked = -1
-        secondsLeft = ScoreCalculator.QUESTION_SECONDS
+        revealed = false
+        paused = false
+        secondsLeft = ScoreCalculator.OFFLINE_SECONDS
         screen = Screen.QUIZ
     }
 
     fun tick() {
-        if (picked != -1) return
+        if (paused || revealed || screen != Screen.QUIZ) return
         secondsLeft -= 1
         if (secondsLeft in 1..3) Sfx.tick()
         if (secondsLeft <= 0) {
             secondsLeft = 0
-            choose(-2)
+            reveal()
         }
     }
 
+    /** Jawaabta waa la beddeli karaa ilaa wakhtigu dhamaado. */
     fun choose(i: Int) {
-        if (picked != -1 || screen != Screen.QUIZ) return
+        if (revealed || paused || screen != Screen.QUIZ) return
         picked = i
-        val right = i >= 0 && i == correctShown
-        lastPoints = ScoreCalculator.pointsFor(right, secondsLeft)
+        Sfx.tap()
+    }
+
+    private fun reveal() {
+        revealed = true
+        val right = picked >= 0 && picked == correctShown
+        lastPoints = Native.pointsFor(right)
         score += lastPoints
         if (right) {
             correctCount += 1
@@ -236,10 +264,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         index += 1
         order = listOf(0, 1, 2, 3).shuffled()
         picked = -1
-        secondsLeft = ScoreCalculator.QUESTION_SECONDS
+        revealed = false
+        secondsLeft = ScoreCalculator.OFFLINE_SECONDS
+    }
+
+    fun pauseQuiz() {
+        if (screen == Screen.QUIZ) paused = true
+    }
+
+    fun resumeQuiz() {
+        paused = false
+    }
+
+    /** Ka bax ciyaarta: dhibcuhu kuma darmaan kuwa kore (ciyaartu ma dhamaan). */
+    fun exitQuiz() {
+        paused = false
+        revealed = false
+        screen = Screen.OFFLINE_HOME
     }
 
     private fun finishQuiz() {
+        paused = false
         screen = Screen.LOBBY
         if (score > 0) {
             showReward(score, false, correctCount.toString() + "/" + round.size)
@@ -250,6 +295,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openBoard() {
         if (!nameOk) {
             needName = true
+            prevScreen = Screen.LOBBY
             screen = Screen.SETTINGS
             return
         }
@@ -294,9 +340,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- online duel ----------------
-    fun openDuel() {
+    fun startFind() {
         if (!nameOk) {
             needName = true
+            prevScreen = Screen.ONLINE_HOME
             screen = Screen.SETTINGS
             return
         }
@@ -308,17 +355,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         duel.start(name.trim(), flag)
     }
 
-    fun leaveDuel() {
+    fun leaveDuel(toLobby: Boolean = false) {
         duel.leave()
-        screen = Screen.LOBBY
+        screen = if (toLobby) Screen.LOBBY else Screen.ONLINE_HOME
     }
 
     fun finishDuel() {
         val pts = duel.myPoints
+        val forfeited = duel.forfeited
         val oppName = duel.room?.let { if (duel.myRole == "host") it.guestName else it.hostName } ?: ""
         duel.leave()
         screen = Screen.LOBBY
-        if (pts > 0) showReward(pts, true, oppName)
+        if (pts > 0 && !forfeited) showReward(pts, true, oppName)
     }
 
     // ---------------- update toos ah ----------------

@@ -7,3 +7,5 @@ app/google-services.json
 *.p12
 *.jks
 kaftan-key*
+
+.cxx/

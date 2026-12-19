@@ -109,6 +109,21 @@ object Online {
         }
     }
 
+    /** Dhibcaha liiska hormuudka ee qof gaar ah (uid). */
+    fun fetchEntry(uid: String, onResult: (Entry?) -> Unit) {
+        if (!available || uid.isEmpty()) {
+            onResult(null)
+            return
+        }
+        try {
+            FirebaseFirestore.getInstance().collection("players").document(uid).get()
+                .addOnSuccessListener { d -> onResult(if (d.exists()) toEntry(d) else null) }
+                .addOnFailureListener { onResult(null) }
+        } catch (e: Exception) {
+            onResult(null)
+        }
+    }
+
     fun fetchMine(onResult: (Entry?) -> Unit) {
         val uid = uid()
         if (!available || uid == null) {

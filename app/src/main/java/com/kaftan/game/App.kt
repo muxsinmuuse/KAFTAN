@@ -33,6 +33,8 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
                 when (s) {
                     Screen.INTRO -> IntroScreen { vm.introDone() }
                     Screen.LOBBY -> LobbyScreen(vm)
+                    Screen.OFFLINE_HOME -> OfflineHomeScreen(vm)
+                    Screen.ONLINE_HOME -> OnlineHomeScreen(vm)
                     Screen.QUIZ -> QuizScreen(vm)
                     Screen.BOARD -> BoardScreen(vm)
                     Screen.DUEL -> DuelScreen(vm)
@@ -42,5 +44,14 @@ fun KaftanApp(vm: GameViewModel = viewModel()) {
         }
         RewardDialog(vm)
         UpdateOverlay(vm)
+        if (vm.screen == Screen.QUIZ && vm.paused) {
+            PauseOverlay(vm, false, { vm.resumeQuiz() }, { vm.exitQuiz() })
+        }
+        if (vm.screen == Screen.DUEL && vm.duel.stage == DuelStage.PLAYING && vm.duel.intro == 0 && vm.duel.paused) {
+            PauseOverlay(vm, true, { vm.duel.resume() }, { vm.duel.forfeit() })
+        }
+        if (vm.screen == Screen.DUEL && vm.duel.stage == DuelStage.PLAYING && vm.duel.intro == 2) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
     }
 }

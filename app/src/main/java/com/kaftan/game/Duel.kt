@@ -26,7 +26,9 @@ import kotlinx.coroutines.tasks.await
 import java.util.Date
 import kotlin.random.Random
 
-const val PICK_SECONDS = 22
+const val PICK_SECONDS = 15
+const val BOARD_SIZE = 10
+const val EXTRA_COUNT = 3
 
 enum class DuelStage { IDLE, SEARCHING, PLAYING, ENDED, NOTFOUND }
 
@@ -49,12 +51,18 @@ data class Room(
     val hostPts: Int,
     val guestPts: Int,
     val result: String,
-    val winner: String
+    val winner: String,
+    val pick1: Int,
+    val pick2: Int,
+    val paused: Boolean,
+    val pauseReq: String,
+    val hbHost: Long,
+    val hbGuest: Long,
+    val passes: Int
 )
 
 /** Isku-xirka laba ciyaartood: shaqooyinka lagu dhex-dhigay awoodda labada telefoon. */
-fun orderFor(seed: Long, number: Int): List<Int> =
-    listOf(0, 1, 2, 3).shuffled(Random(seed * 31L + number))
+fun orderFor(seed: Long, number: Int): List<Int> = Native.orderFor(seed, number)
 
 private fun parseRoom(d: DocumentSnapshot): Room? {
     if (!d.exists()) return null
@@ -67,7 +75,10 @@ private fun parseRoom(d: DocumentSnapshot): Room? {
         s("guestUid"), s("guestName"), s("guestFlag"),
         s("status"), d.getLong("seed") ?: 1L, list("qIds"),
         s("turn"), s("phase"), n("number"), list("used"), n("step"),
-        n("hostPts"), n("guestPts"), s("result"), s("winner")
+        n("hostPts"), n("guestPts"), s("result"), s("winner"),
+        (d.getLong("pick1") ?: -1L).toInt(), (d.getLong("pick2") ?: -1L).toInt(),
+        d.getBoolean("paused") ?: false, s("pauseReq"),
+        d.getLong("hbHost") ?: 0L, d.getLong("hbGuest") ?: 0L, n("passes")
     )
 }
 
@@ -85,7 +96,16 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         private set
     var stalled by mutableStateOf(false)
         private set
-    var vsIntro by mutableStateOf(false)
+    /** 0 = ciyaar, 1 = kaararka labada qof, 2 = shaashad madow (2s). */
+    var intro by mutableIntStateOf(0)
+        private set
+    var paused by mutableStateOf(false)
+        private set
+    var oppLag by mutableStateOf(false)
+        private set
+    var myTotal by mutableStateOf(0L)
+        private set
+    var oppTotal by mutableStateOf(0L)
         private set
     var secondsLeft by mutableIntStateOf(ScoreCalculator.QUESTION_SECONDS)
         private set
@@ -107,7 +127,16 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
     private var lastPhase = ""
     private var lastChange = 0L
     private var answeredStep = -1
-    private var forfeited = false
+    var forfeited = false
+        private set
+    private var hbJob: Job? = null
+    private var hbSeq = 0L
+    private var lastOppHb = 0L
+    private var lastOppHbVal = 0L
+
+    /** Wakhtiyadu way istaagaan: pause, internet-kaaga dhib, ama ka-dheelaha dhib. */
+    private val frozen: Boolean
+        get() = paused || !netOk || oppLag
 
     val myPoints: Int
         get() {
@@ -154,7 +183,13 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             if (tryJoinExisting(null)) return
 
             val ref = db.collection("rooms").document()
-            val qIds = (0 until ALL_QUESTIONS.size).shuffled().take(ScoreCalculator.QUESTIONS_PER_ROUND)
+            val board = QuestionBank.pick(context, BOARD_SIZE, null)
+            val extra = QuestionBank.pick(context, EXTRA_COUNT, Category.GENERAL, board.toSet())
+            val qIds = board + extra
+            if (qIds.size < BOARD_SIZE) {
+                if (stage == DuelStage.SEARCHING) stage = DuelStage.NOTFOUND
+                return
+            }
             val data = hashMapOf<String, Any>(
                 "hostUid" to myUid, "hostName" to myName, "hostFlag" to myFlag,
                 "guestUid" to "", "guestName" to "", "guestFlag" to "",
@@ -166,6 +201,8 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 "used" to emptyList<Int>(),
                 "step" to 0, "hostPts" to 0, "guestPts" to 0,
                 "result" to "", "winner" to "", "forfeitBy" to "",
+                "pick1" to -1, "pick2" to -1, "paused" to false, "pauseReq" to "",
+                "hbHost" to 0L, "hbGuest" to 0L, "passes" to 0,
                 "expireAt" to Timestamp(Date(System.currentTimeMillis() + 3L * 24L * 3600L * 1000L))
             )
             ref.set(data).await()
@@ -293,6 +330,12 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             return
         }
         room = r
+        paused = r.paused
+        val oppHb = if (myRole == "host") r.hbGuest else r.hbHost
+        if (oppHb != lastOppHbVal) {
+            lastOppHbVal = oppHb
+            lastOppHb = System.currentTimeMillis()
+        }
         if (myRole == "host" && r.status == "joined" && r.guestUid.isNotEmpty() && !confirmed) {
             confirmed = true
             snap.reference.update(mapOf<String, Any>("status" to "playing", "step" to 1))
@@ -302,9 +345,14 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             stage = DuelStage.ENDED
             timerJob?.cancel()
             watchJob?.cancel()
+            hbJob?.cancel()
+            vsJob?.cancel()
+            paused = false
+            oppLag = false
+            intro = 0
             return
         }
-        if (stage == DuelStage.PLAYING && (r.step != lastStep || r.phase != lastPhase)) {
+        if (stage == DuelStage.PLAYING && intro == 0 && (r.step != lastStep || r.phase != lastPhase)) {
             lastStep = r.step
             lastPhase = r.phase
             restartTimers(r)
@@ -313,27 +361,73 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
 
     private fun enterPlaying() {
         stage = DuelStage.PLAYING
-        vsIntro = true
+        intro = 1
+        paused = false
+        oppLag = false
         lastChange = System.currentTimeMillis()
+        myTotal = 0L
+        oppTotal = 0L
+        val r0 = room
+        val oppUid = if (myRole == "host") (r0?.guestUid ?: "") else (r0?.hostUid ?: "")
+        Online.fetchEntry(Online.uid() ?: "") { e -> if (e != null) myTotal = e.total }
+        if (oppUid.isNotEmpty()) {
+            Online.fetchEntry(oppUid) { e -> if (e != null) oppTotal = e.total }
+        }
         vsJob?.cancel()
         vsJob = scope.launch {
-            delay(2800)
-            vsIntro = false
-            lastChange = System.currentTimeMillis()
+            delay(3600)   // kaararka ayaa kala bixi
+            intro = 2     // shaashad madow
+            delay(2000)
+            intro = 0
+            val now = System.currentTimeMillis()
+            lastChange = now
+            lastOppHb = now
+            val cur = room
+            if (cur != null) {
+                lastOppHbVal = if (myRole == "host") cur.hbGuest else cur.hbHost
+                lastStep = cur.step
+                lastPhase = cur.phase
+                restartTimers(cur)
+            }
         }
         watchJob?.cancel()
         watchJob = scope.launch {
             while (true) {
-                delay(2000)
-                stalled = stage == DuelStage.PLAYING && !vsIntro &&
-                    System.currentTimeMillis() - lastChange > 40000L
+                delay(1000)
+                if (stage != DuelStage.PLAYING) continue
+                if (intro != 0) {
+                    lastOppHb = System.currentTimeMillis()
+                    continue
+                }
+                val now = System.currentTimeMillis()
+                oppLag = now - lastOppHb > 9000L
+                stalled = now - lastChange > 40000L
             }
+        }
+        hbJob?.cancel()
+        hbJob = scope.launch {
+            while (true) {
+                delay(3000)
+                if (stage == DuelStage.PLAYING && intro == 0 && netOk) {
+                    hbSeq += 1
+                    update(mapOf<String, Any>((if (myRole == "host") "hbHost" else "hbGuest") to hbSeq))
+                }
+            }
+        }
+    }
+
+    private suspend fun waitMs(ms: Long) {
+        var t = 0L
+        while (t < ms) {
+            delay(100)
+            if (!frozen) t += 100
         }
     }
 
     // ---------------- waqtiyada ----------------
     private fun restartTimers(r: Room) {
         timerJob?.cancel()
+        val step = r.step
         when (r.phase) {
             "ask", "steal" -> {
                 secondsLeft = ScoreCalculator.QUESTION_SECONDS
@@ -341,6 +435,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 timerJob = scope.launch {
                     while (secondsLeft > 0) {
                         delay(1000)
+                        if (frozen) continue
                         secondsLeft -= 1
                         if (actor && secondsLeft in 1..3) Sfx.tick()
                     }
@@ -353,19 +448,32 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 timerJob = scope.launch {
                     while (pickSeconds > 0) {
                         delay(1000)
+                        if (frozen) continue
                         pickSeconds -= 1
                     }
-                    if (mine) {
-                        val free = (1..10).filter { it !in r.used }
-                        if (free.isNotEmpty()) pick(free.random())
+                    if (mine) passTurn(step)
+                }
+            }
+            "rolling" -> {
+                if (r.turn == myRole) {
+                    timerJob = scope.launch {
+                        waitMs(2900)
+                        toPhase(step, "rolling", "preview")
+                    }
+                }
+            }
+            "preview" -> {
+                if (r.turn == myRole) {
+                    timerJob = scope.launch {
+                        waitMs(1500)
+                        toPhase(step, "preview", "ask")
                     }
                 }
             }
             "reveal" -> {
                 if (myRole == "host") {
-                    val step = r.step
                     timerJob = scope.launch {
-                        delay(2200)
+                        waitMs(2400)
                         hostAdvance(step)
                     }
                 }
@@ -373,6 +481,41 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
             else -> {
             }
         }
+    }
+
+    /** Waxaa u wareejiya qofka tuuraya (turn): rolling -> preview -> ask. */
+    private fun toPhase(step: Int, from: String, to: String) {
+        val r = room ?: return
+        if (r.step != step || r.phase != from || r.turn != myRole) return
+        update(mapOf<String, Any>("phase" to to, "step" to (r.step + 1)))
+    }
+
+    /** Wakhtigii tuurista (15s) wuu dhamaaday: ka-dheelaha ayaa la siiyaa. */
+    private fun passTurn(step: Int) {
+        val r = room ?: return
+        if (r.phase != "pick" || r.step != step || r.turn != myRole) return
+        if (r.passes >= 3) {
+            finishNow(r)
+            return
+        }
+        update(
+            mapOf<String, Any>(
+                "turn" to (if (r.turn == "host") "guest" else "host"),
+                "phase" to "pick",
+                "number" to 0,
+                "passes" to (r.passes + 1),
+                "step" to (r.step + 1)
+            )
+        )
+    }
+
+    private fun finishNow(r: Room) {
+        val w = if (r.hostPts > r.guestPts) "host" else if (r.guestPts > r.hostPts) "guest" else "draw"
+        update(
+            mapOf<String, Any>(
+                "status" to "finished", "phase" to "done", "winner" to w, "step" to (r.step + 1)
+            )
+        )
     }
 
     // ---------------- ficil-ciyaareed ----------------
@@ -384,17 +527,25 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         }
     }
 
-    fun pick(n: Int) {
+    /** Qofka tuuraya ayaa riixa "Tuur": lambar random ah ayaa la doortaa (qofna ma taaban karo lambar). */
+    fun roll() {
         val r = room ?: return
-        if (stage != DuelStage.PLAYING || r.phase != "pick" || r.turn != myRole) return
-        if (n !in 1..10 || n in r.used) return
-        update(mapOf<String, Any>("number" to n, "phase" to "ask", "step" to r.step + 1))
+        if (stage != DuelStage.PLAYING || intro != 0 || frozen) return
+        if (r.phase != "pick" || r.turn != myRole) return
+        val free = (1..BOARD_SIZE).filter { it !in r.used }
+        if (free.isEmpty()) return
+        val n = free.random()
+        update(
+            mapOf<String, Any>(
+                "number" to n, "phase" to "rolling", "passes" to 0, "step" to (r.step + 1)
+            )
+        )
     }
 
     /** shown = lambarka badhanka la taabtay (0..3), -1 = waqtigii dhammaaday. */
     fun answer(shown: Int) {
         val r = room ?: return
-        if (stage != DuelStage.PLAYING) return
+        if (stage != DuelStage.PLAYING || intro != 0) return
         val asking = r.phase == "ask" && r.turn == myRole
         val stealing = r.phase == "steal" && r.turn != myRole
         if (!asking && !stealing) return
@@ -402,15 +553,16 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         if (r.number < 1 || r.number > r.qIds.size) return
         answeredStep = r.step
 
-        val q = ALL_QUESTIONS[r.qIds[r.number - 1]]
+        val q = QuestionBank.all.getOrNull(r.qIds[r.number - 1]) ?: return
         val order = orderFor(r.seed, r.number)
         val right = shown in 0..3 && order[shown] == q.correct
-        val pts = ScoreCalculator.pointsFor(right, secondsLeft)
+        val pts = Native.pointsFor(right)
         val ptsField = if (myRole == "host") "hostPts" else "guestPts"
 
         val m = HashMap<String, Any>()
         m["step"] = r.step + 1
         if (asking) {
+            m["pick1"] = shown
             if (right) {
                 m["phase"] = "reveal"
                 m["result"] = "r:" + myRole
@@ -421,6 +573,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
                 m["result"] = "w"
             }
         } else {
+            m["pick2"] = shown
             m["phase"] = "reveal"
             m["used"] = FieldValue.arrayUnion(r.number)
             if (right) {
@@ -436,20 +589,51 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
     private fun hostAdvance(step: Int) {
         val r = room ?: return
         if (myRole != "host" || r.phase != "reveal" || r.step != step) return
-        if (r.used.size >= ScoreCalculator.QUESTIONS_PER_ROUND) {
-            val w = if (r.hostPts > r.guestPts) "host" else if (r.guestPts > r.hostPts) "guest" else "draw"
-            update(mapOf<String, Any>("status" to "finished", "phase" to "done", "winner" to w, "step" to r.step + 1))
-        } else {
-            update(
-                mapOf<String, Any>(
-                    "turn" to (if (r.turn == "host") "guest" else "host"),
-                    "phase" to "pick",
-                    "number" to 0,
-                    "result" to "",
-                    "step" to r.step + 1
-                )
-            )
+        val done = r.used.size
+        if (done >= r.qIds.size) {
+            finishNow(r)
+            return
         }
+        val m = HashMap<String, Any>()
+        m["turn"] = if (r.turn == "host") "guest" else "host"
+        m["result"] = ""
+        m["pick1"] = -1
+        m["pick2"] = -1
+        m["step"] = r.step + 1
+        if (done >= BOARD_SIZE) {
+            // 3 su'aalood oo dheeraad ah (aqoon guud): tuur la'aan
+            m["phase"] = "preview"
+            m["number"] = done + 1
+        } else {
+            m["phase"] = "pick"
+            m["number"] = 0
+        }
+        update(m)
+    }
+
+    // ---------------- joojin (pause) ----------------
+    /** Dhexda su'aalaha (pick/reveal) isla markiiba; haddii kale codsi ayaa loo diraa ka-dheelaha. */
+    fun pauseTap() {
+        val r = room ?: return
+        if (stage != DuelStage.PLAYING || intro != 0 || r.paused) return
+        if (r.pauseReq == myRole) return
+        if (r.phase == "reveal" || r.phase == "pick") {
+            update(mapOf<String, Any>("paused" to true, "pauseReq" to ""))
+        } else {
+            update(mapOf<String, Any>("pauseReq" to myRole))
+        }
+    }
+
+    fun acceptPause() {
+        update(mapOf<String, Any>("paused" to true, "pauseReq" to ""))
+    }
+
+    fun declinePause() {
+        update(mapOf<String, Any>("pauseReq" to ""))
+    }
+
+    fun resume() {
+        update(mapOf<String, Any>("paused" to false, "pauseReq" to ""))
     }
 
     fun forfeit() {
@@ -466,7 +650,12 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         forfeited = true
         timerJob?.cancel()
         watchJob?.cancel()
+        hbJob?.cancel()
+        vsJob?.cancel()
         stalled = false
+        paused = false
+        oppLag = false
+        intro = 0
         stage = DuelStage.ENDED
     }
 
@@ -476,6 +665,7 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         timerJob?.cancel()
         watchJob?.cancel()
         vsJob?.cancel()
+        hbJob?.cancel()
         val id = roomId
         val r = room
         detachListener()
@@ -492,7 +682,10 @@ class DuelController(private val scope: CoroutineScope, private val context: Con
         roomId = null
         forfeited = false
         stalled = false
-        vsIntro = false
+        intro = 0
+        paused = false
+        oppLag = false
+        hbSeq = 0L
         netOk = true
         confirmed = false
         lastStep = -1

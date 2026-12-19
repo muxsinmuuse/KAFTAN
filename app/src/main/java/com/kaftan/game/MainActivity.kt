@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
+        QuestionBank.load(applicationContext)
         Online.init(applicationContext)
         Online.ensureSignedIn { }
 

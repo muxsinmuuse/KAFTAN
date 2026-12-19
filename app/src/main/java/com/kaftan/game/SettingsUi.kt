@@ -36,7 +36,7 @@ fun SettingsScreen(vm: GameViewModel) {
     val so = vm.somali
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton("🏠") { vm.onBack() }
+            HomeButton { vm.onBack() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Txt("⚙️ " + (if (so) "Dejinta" else "Settings"), 24, FontWeight.Black, Gold)
             }
@@ -121,20 +121,22 @@ fun SettingsScreen(vm: GameViewModel) {
             }
 
             Spacer(Modifier.height(22.dp))
-            Label(if (so) "Cusboonaysiin (v2.2)" else "What's new (v2.2)")
+            Label(if (so) "Cusboonaysiin (v2.3)" else "What's new (v2.3)")
             Column(Modifier.fillMaxWidth().glass(16).padding(14.dp)) {
                 val items = if (so) listOf(
-                    "• Lobby nadiif ah (K-da waa laga saaray)",
-                    "• Calaamad dhibco cusub (coin P)",
-                    "• Badhan guri 🏠 bogagga oo dhan",
-                    "• Update toos ah oo game-ka dhexdiisa ah",
-                    "• Android 6 ilaa 17 (arm64, armv7, x86)"
+                    "• Kaararka lobby-ga waa afar gees isle'eg",
+                    "• Offline: 10 ilbiriqsi, jawaabta waad beddeli kartaa",
+                    "• Dhibcuhu waxay ku darmaan marka ciyaartu dhamaato",
+                    "• Badhanka joojinta (pause) iyo guri madow",
+                    "• Online: raadi qof, tuur lambar, 3 su'aalood oo dheeraad ah",
+                    "• 200 su'aalood oo cusub (aan soo noqnoqonayn)"
                 ) else listOf(
-                    "• A cleaner lobby (K logo removed)",
-                    "• New points coin icon (P)",
-                    "• Home button 🏠 on every page",
-                    "• Automatic in-game updates",
-                    "• Android 6 to 17 (arm64, armv7, x86)"
+                    "• Lobby cards are now equal squares",
+                    "• Offline: 10 seconds, you can change your answer",
+                    "• Points are added only when the game ends",
+                    "• Pause button and a black home icon",
+                    "• Online: find a person, roll a number, 3 extra questions",
+                    "• 200 new questions (no repeats)"
                 )
                 for (t in items) {
                     Text(t, color = Soft, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))
